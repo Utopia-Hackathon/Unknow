@@ -1,14 +1,14 @@
 {
   "version": "1.0-skeleton",
   "updatedAt": "2026-11-28",
-  "purpose": "11-29 现场采集证据链（#77 / B-05）：记录每张贴图谁拍的、几点拍的、怎么证明是那家店且当时在营业。id/floor/name 抄自 data/stores.json；manifestFile 原样抄自 src/textureManifest.js 的 file 字段（真源）。s07 用 promo 效果图、s10 走文字招牌，两条不参与现场自拍，shotAt 与 photoSha256 固定为 null。",
+  "purpose": "11-29 现场采集证据链（#77 / B-05）：记录每张贴图谁拍的、几点拍的、怎么证明是那家店且当时在营业。id/floor/name 抄自 data/stores.json；manifestFile 原样抄自 src/textureManifest.js 的 file 字段（真源）。s07 用 promo 效果图，不参与现场自拍；s10 于 11-29 拍到 CGV 门头后纳入自拍分母（分母由 8 变 9）。",
   "filling": {
     "shotAt": "实际拍摄时间，ISO 8601 带时区（如 2026-11-29T14:32+08:00），现场当场记，禁止事后补写",
     "photographer": "拍摄人",
     "unitNo": "铺位号，照片里看得见才填，看不见为 null",
     "survival": "confirmed / not-operating / unknown 三选一；不得把「宣传开业」当 confirmed",
     "coordinateBasis": "以中庭中心 (6, -4) 为基准的方位描述；不现场编精确坐标",
-    "photoSha256": "当晚归档转 webp 后运行 sha256sum <文件> 填入；非空分母为 8（s07/s10 为 null）"
+    "photoSha256": "当晚归档转 webp 后运行 sha256sum <文件> 填入；非空分母为 9（仅 s07 用 promo 图、不进分母）"
   },
   "records": [
     {
@@ -132,14 +132,14 @@
       "id": "s10",
       "floor": "f6",
       "name": "CGV 影城",
-      "manifestFile": null,
-      "shotAt": null,
-      "photographer": null,
+      "manifestFile": "field-1129/s10-cgv.webp",
+      "shotAt": "2026-11-29T18:29+08:00",
+      "photographer": "队长",
       "unitNo": null,
-      "survival": null,
+      "survival": "confirmed",
       "coordinateBasis": null,
-      "photoSha256": null,
-      "note": "不拍门头：走文字招牌降级（D011/D012）；manifest 的 file 为 null，贴图由 sign fallback 提供"
+      "photoSha256": "299883bb96d9ff5df9c5a460abf9f0ae262cc3dac77cec96e1d2a02d060219ff",
+      "note": "11-29 现场拍到灯箱（CGV + NOW SHOWING + IMAX），已从文字招牌切真门头；源照片 1000040281.jpg 无 EXIF 时间，shotAt 按落盘时刻记，待 B 用手机原图核正。survival=confirmed：当日正常放映"
     }
   ]
 }
