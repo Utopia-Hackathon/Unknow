@@ -23,9 +23,11 @@ test('每条 file 为 null 或安全相对路径', () => {
   }
 });
 
-test('CGV 走文字招牌，麻布走 promo 效果图', () => {
-  assert.equal(TEXTURES.s10.file, null, 'CGV 应走文字招牌降级');
-  assert.equal(TEXTURES.s10.fallback, 'sign');
+test('CGV 已切现场门头，麻布走 promo 效果图', () => {
+  // 11-29 现场拍到 CGV 灯箱后，s10 从「文字招牌降级」切为真门头；缺图时仍可退回 sign。
+  assert.equal(TEXTURES.s10.file, 'field-1129/s10-cgv.webp', 'CGV 现场照已到，应使用真门头');
+  assert.equal(TEXTURES.s10.source, '现场 2026-11-29');
+  assert.equal(TEXTURES.s10.fallback, 'sign', '文件缺失时仍应退回文字招牌');
   assert.ok(TEXTURES.s07.file.startsWith('promo/'), '麻布应使用 promo 商家效果图');
 });
 

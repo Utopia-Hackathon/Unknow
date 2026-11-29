@@ -28,6 +28,9 @@ export const TEXTURES = {
     dryRunFile: 'storefronts/dining/manyu-1.jpg',
   },
   s04: {
+    // 炉小哥已关店（11-29 现场确认）。接替品牌现场口述「朴饱饱」、导览牌登记「朴馆馆」，
+    // 但**始终未拍到门头**，也没有铺位号证据，因此文件缺失、静默降级文字招牌。
+    // 不拿同层其他店（如 8F 无刺泡泡）顶替——品牌对不上。见 #107 P0。
     file: 'field-1129/s04-luxiaoge.webp',
     source: '现场 2026-11-29',
     fallback: 'sign',
@@ -65,9 +68,10 @@ export const TEXTURES = {
     dryRunFile: null,
   },
   s10: {
-    // CGV 无门头照，走文字招牌降级（D011 / D012）
-    file: null,
-    source: null,
+    // 11-29 现场拍到 CGV 门头（灯箱 + NOW SHOWING + IMAX），已落 field-1129/s10-cgv.webp。
+    // 从「文字招牌降级」切换为真门头；fallback 仍保留 sign，文件缺失时自动退回。
+    file: 'field-1129/s10-cgv.webp',
+    source: '现场 2026-11-29',
     fallback: 'sign',
     dryRunFile: null,
   },
