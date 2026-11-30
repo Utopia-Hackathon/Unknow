@@ -135,10 +135,23 @@ function parseSvg(text) {
   return { viewBox: { x: vx, y: vy, w: vw, h: vh }, groups };
 }
 
+function touchesBorder(pts, viewBox, tol = 2) {
+  return pts.some(([x, y]) => (
+    x <= viewBox.x + tol || y <= viewBox.y + tol
+    || x >= viewBox.x + viewBox.w - tol || y >= viewBox.y + viewBox.h - tol
+  ));
+}
+
 function buildPlan(svgText, { floor, scale }) {
   const { viewBox, groups } = parseSvg(svgText);
+  // 换算：scale 给了就把 px 除成米（y 仍向下，原点=画布左上；建模时再转）。
+  // 只允许经过 toM 一次——历史上 conv 与 convR 各除过一次，出过 /scale² 的错。
+  const toM = (v) => (scale ? Math.round((v / scale) * 1000) / 1000 : Math.round(v * 10) / 10);
+  const mapM = (p) => [toM(p[0]), toM(p[1])];
   const blocks = [];
-  let n = 0;
+  const outside = [];
+  let n = 0; // unit 编号
+  let w = 0; // void 编号
   for (const g of groups) {
     const kind = CLASS_DEFAULT[(g.fill || '').toLowerCase()] || 'unit';
     for (const d of g.paths) {
@@ -148,7 +161,25 @@ function buildPlan(svgText, { floor, scale }) {
       subs.sort((a, b) => Math.abs(shoelace(b)) - Math.abs(shoelace(a)));
       const outer = subs[0];
       const holes = subs.slice(1);
-      if (kind === 'void') continue; // 空场不建模，只在图里
+      // 白色分两种：触到画布边 = 画外（不建模）；完全在画内 = 内部空场（走廊/中庭，铺楼板）
+      if (kind === 'void') {
+        if (touchesBorder(outer, viewBox)) { outside.push(outer); continue; }
+        w += 1;
+        const id = `w${String(w).padStart(3, '0')}`;
+        const bb = bbox(outer);
+        const c = centroid(outer);
+        blocks.push({
+          id,
+          kind: 'void',
+          fill: g.fill,
+          areaPx: Math.round(Math.abs(shoelace(outer)) * 10) / 10,
+          bbox: { x0: toM(bb.x0), y0: toM(bb.y0), x1: toM(bb.x1), y1: toM(bb.y1) },
+          centroid: mapM(c),
+          outer: outer.map(mapM),
+          holes: holes.map((h) => h.map(mapM)),
+        });
+        continue;
+      }
       n += 1;
       const id = `b${String(n).padStart(3, '0')}`;
       const area = Math.abs(shoelace(outer)) - holes.reduce((s, h) => s + Math.abs(shoelace(h)), 0);
@@ -159,10 +190,10 @@ function buildPlan(svgText, { floor, scale }) {
         kind,
         fill: g.fill,
         areaPx: Math.round(area * 10) / 10,
-        bbox: bb,
-        centroid: [Math.round(c[0] * 10) / 10, Math.round(c[1] * 10) / 10],
-        outer: outer.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]),
-        holes: holes.map((h) => h.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10])),
+        bbox: { x0: toM(bb.x0), y0: toM(bb.y0), x1: toM(bb.x1), y1: toM(bb.y1) },
+        centroid: mapM(c),
+        outer: outer.map(mapM),
+        holes: holes.map((h) => h.map(mapM)),
       });
     }
   }
@@ -170,12 +201,15 @@ function buildPlan(svgText, { floor, scale }) {
     floor,
     source: 'svg-plan',
     generatedAt: new Date().toISOString(),
-    viewBox,
+    viewBox: scale
+      ? { x: toM(viewBox.x), y: toM(viewBox.y), w: toM(viewBox.w), h: toM(viewBox.h) }
+      : viewBox,
     coordinate: scale ? 'meters' : 'svg-px',
     scale: scale || null, // px per meter
     note: scale
-      ? `坐标 = SVG 像素 / ${scale}（px/m）；y 向下为正（SVG 口径），建模时转 y-up`
-      : '坐标 = SVG 像素（未标定）；建模前需标定 scale（px/m）',
+      ? `坐标单位=米（SVG像素/${scale}）；y 向下、原点=画布左上（SVG 口径），建模时再转 y-up`
+      : '坐标=SVG 像素（未标定）；建模前需标定 scale（px/m）',
+    outsideCount: outside.length,
     blocks,
   };
   return plan;
@@ -201,7 +235,8 @@ function writeIndexedSvg(plan, file) {
   parts.push(`<rect width="100%" height="100%" fill="#fdfdfd"/>`);
   for (const b of plan.blocks) {
     const pts = b.outer.map(([x, y]) => `${x},${y}`).join(' ');
-    parts.push(`<polygon points="${pts}" fill="${b.fill}" stroke="#334" stroke-width="1"/>`);
+    const fill = b.kind === 'void' ? '#ffffff' : b.fill;
+    parts.push(`<polygon points="${pts}" fill="${fill}" stroke="#334" stroke-width="1"/>`);
     for (const h of b.holes) {
       parts.push(`<polygon points="${h.map(([x, y]) => `${x},${y}`).join(' ')}" fill="#fdfdfd" stroke="#334" stroke-width="0.5"/>`);
     }

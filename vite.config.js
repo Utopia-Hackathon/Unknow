@@ -53,7 +53,12 @@ export default defineConfig({
   build: {
     target: 'es2019',
     outDir: 'dist',
+    // 多页面：index.html 是主演示；plan.html 是 D015 平面建模预览（吃 data/plans/*/plan.json）
     rolldownOptions: {
+      input: {
+        main: resolve(process.cwd(), 'index.html'),
+        plan: resolve(process.cwd(), 'plan.html'),
+      },
       output: {
         codeSplitting: {
           groups: [

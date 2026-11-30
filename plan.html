@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>正弘城 · 平面建模预览（D015）</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f172a; color: #e2e8f0; font: 13px/1.6 system-ui, "Noto Sans CJK SC", sans-serif; }
+    #scene { width: 100vw; height: 100vh; display: block; }
+    .bar {
+      position: absolute; top: 14px; left: 14px; right: 14px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      pointer-events: none;
+    }
+    .bar button {
+      pointer-events: auto;
+      padding: 5px 12px; border-radius: 6px; cursor: pointer;
+      background: #1e293b; color: #e2e8f0; border: 1px solid #475569; font-size: 13px;
+    }
+    .bar button.active { background: #0ea5e9; border-color: #0ea5e9; color: #04121f; }
+    .bar .tag { color: #94a3b8; font-size: 12px; margin-left: auto; }
+    .note {
+      position: absolute; left: 14px; bottom: 14px; max-width: 420px;
+      background: rgba(15,23,42,.85); border: 1px solid #334155; border-radius: 8px;
+      padding: 8px 12px; font-size: 12px; color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div class="bar" id="bar"></div>
+  <div class="note" id="note">平面建模预览（D015 两图制）：几何全部来自 <b>data/plans/f*/plan.json</b>（平面 SVG 描摹），
+    无名字、无贴图——店铺命名与贴图是第二阶段。左键旋转，滚轮缩放。</div>
+  <script type="module" src="/src/planMain.js"></script>
+</body>
+</html>
