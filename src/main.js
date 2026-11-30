@@ -244,6 +244,30 @@ function toggleCutaway() {
   }
 }
 
+// 点中一家店：跳转 / 导览 / 从入口出发，三选一（D007）。搜索命中的唯一结果也走这里。
+function pickStore(s) {
+  guide.highlightStore(s.id);
+  if (startFromEntrance) {
+    // #101：从主入口出发，穿门洞、经大堂、乘扶梯到目标店，全程连续镜头
+    startFromEntrance = false;
+    if (ui.entranceBtn) ui.entranceBtn.textContent = '从入口出发';
+    const ok = guide.fromEntrance(s.id, { stepMode });
+    if (ok) setMessage(`从主入口前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
+    startStoreId = s.id;
+    return;
+  }
+  if (startStoreId && startStoreId !== s.id) {
+    const ok = guide.guideTo(startStoreId, s.id, { stepMode });
+    if (ok) {
+      setMessage(`从「${stores.find((x) => x.id === startStoreId)?.name}」前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
+    }
+  } else {
+    const ok = guide.flyToStore(s.id);
+    setMessage(ok ? `镜头飞近「${s.name}」门口` : `「${s.name}」缺少 entrance 坐标，数据待补`);
+  }
+  startStoreId = s.id;
+}
+
 function showResult(result) {
   if (!ui.results) return;
   ui.results.innerHTML = '';
@@ -253,31 +277,16 @@ function showResult(result) {
       btn.type = 'button';
       btn.className = 'result-item';
       btn.textContent = `${s.name} · ${LEVELS.find((f) => f.id === s.floor)?.name || s.floor}`;
-      btn.addEventListener('click', () => {
-        guide.highlightStore(s.id);
-        if (startFromEntrance) {
-          // #101：从主入口出发，穿门洞、经大堂、乘扶梯到目标店，全程连续镜头
-          startFromEntrance = false;
-          if (ui.entranceBtn) ui.entranceBtn.textContent = '从入口出发';
-          const ok = guide.fromEntrance(s.id, { stepMode });
-          if (ok) setMessage(`从主入口前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
-          startStoreId = s.id;
-          return;
-        }
-        if (startStoreId && startStoreId !== s.id) {
-          const ok = guide.guideTo(startStoreId, s.id, { stepMode });
-          if (ok) {
-            setMessage(`从「${stores.find((x) => x.id === startStoreId)?.name}」前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
-          }
-        } else {
-          const ok = guide.flyToStore(s.id);
-          setMessage(ok ? `镜头飞近「${s.name}」门口` : `「${s.name}」缺少 entrance 坐标，数据待补`);
-        }
-        startStoreId = s.id;
-      });
+      btn.addEventListener('click', () => pickStore(s));
       ui.results.appendChild(btn);
     }
-    setMessage(result.message, 'ok');
+    if (result.matches.length === 1) {
+      // #118-4：只搜到一家就直接出动作。首屏提示是「搜索店名生成导览路径」——
+      // 搜索完还要再点一下小条目才动，演示时会以为搜索没反应。
+      pickStore(result.matches[0]);
+    } else {
+      setMessage(result.message, 'ok');
+    }
   } else if (result.status === 'noCoords') {
     const c = result.matches[0];
     setMessage(`<strong>数据待补</strong><br/>${c.note}<br/><span class="dim">来源：${c.source}；未虚构点位坐标</span>`, 'warn');

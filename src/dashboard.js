@@ -220,6 +220,12 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
       `<div class="dash-evidence">${advice.evidence.map((e) => `<span class="dash-chip">${e}</span>`).join('')}</div>` +
       advice.actions.map((a) => `<div class="dash-action"><span class="dash-action-text">${a.text}</span><span class="dash-action-exp">${a.expected}</span></div>`).join('') +
       `<div class="dash-caveat">${advice.caveat}</div>`;
+
+    // #118-5：1440×900 下看板总高 1338px，「启用前 → 启用后」和 AI 建议都在折叠线以下，
+    // 点完「启用该方案」观众什么都看不到。结果出来后把它滚进视口（只在面板打开时滚）。
+    if (root.classList.contains('open') && typeof resultBox.scrollIntoView === 'function') {
+      resultBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
   }
   runBtn.addEventListener('click', runScenario);
 
@@ -229,7 +235,7 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   runScenario();
 
   return {
-    open() { root.classList.add('open'); },
+    open() { root.classList.add('open'); root.scrollTop = 0; },
     close() { root.classList.remove('open'); },
     isOpen: () => root.classList.contains('open'),
     pushEvents,
