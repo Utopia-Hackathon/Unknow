@@ -1,6 +1,6 @@
 {
   "version": "1.0-skeleton",
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-11-30",
   "purpose": "11-29 现场采集证据链（#77 / B-05）：记录每张贴图谁拍的、几点拍的、怎么证明是那家店且当时在营业。id/floor/name 抄自 data/stores.json；manifestFile 原样抄自 src/textureManifest.js 的 file 字段（真源）。s07 用 promo 效果图，不参与现场自拍；s10 于 11-29 拍到 CGV 门头后纳入自拍分母（分母由 8 变 9）。",
   "filling": {
     "shotAt": "实际拍摄时间，ISO 8601 带时区（如 2026-11-29T14:32+08:00），现场当场记，禁止事后补写",
@@ -93,14 +93,14 @@
       "id": "s07",
       "floor": "f7",
       "name": "麻布食堂 Azabu",
-      "manifestFile": "promo/azabu-izakaya-storefront.png",
+      "manifestFile": "promo/azabu-izakaya-storefront-43.webp",
       "shotAt": null,
       "photographer": null,
       "unitNo": null,
       "survival": null,
       "coordinateBasis": null,
       "photoSha256": null,
-      "note": "不需要现场自拍：交付贴图用 promo 商家效果图（D008 §2 允许）；有条件可顺带实拍存档"
+      "note": "不需要现场自拍：交付贴图用 promo 商家效果图（D008 §2 允许），已 4:3 预裁为 -43.webp；11-29 实拍 1000040248 构图不合格（招牌贴底、上方 60% 为墙），仅留档、不进交付，已列补拍"
     },
     {
       "id": "s08",
