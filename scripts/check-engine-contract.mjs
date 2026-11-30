@@ -10,6 +10,7 @@
  *   node scripts/check-engine-contract.mjs --entry <path>     # 检查任意实现（C 的 createMockWorld 同样适用）
  *   node scripts/check-engine-contract.mjs --factory createMockWorld   # 工厂函数名不是 createWorld 时指定
  *   node scripts/check-engine-contract.mjs --require          # 引擎未交付即判失败（A 验收时用）
+ *   node scripts/check-engine-contract.mjs --strict           # 额外运行 3000 tick 稳定性检查
  *   node scripts/check-engine-contract.mjs --json             # 输出机器可读结果
  *
  * 判定分级：
@@ -33,7 +34,8 @@ const argv = process.argv.slice(2);
 const opt = {
   entry: 'src/engine/index.js',
   factory: 'createWorld',
-  require: argv.includes('--require'),
+  require: argv.includes('--require') || argv.includes('--strict'),
+  strict: argv.includes('--strict'),
   json: argv.includes('--json'),
 };
 const entryIdx = argv.indexOf('--entry');
@@ -231,6 +233,15 @@ if (typeof world?.applyScenario === 'function') {
         }
       }
     }
+  }
+}
+
+if (opt.strict) {
+  try {
+    const { checkLongRun } = await import('../src/engine/__tests__/longrun-check.mjs');
+    pass('ENGINE_LONGRUN', checkLongRun(factory));
+  } catch (error) {
+    fail('ENGINE_LONGRUN', error.message);
   }
 }
 
