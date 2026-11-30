@@ -101,9 +101,15 @@ pass('CREATE_WORLD', `导出 ${opt.factory}(config)`);
 
 // —— 3. 构造 world ——
 let world = null;
-const stores = loadStores();
+const storeData = loadStoreData();
+const stores = storeData?.stores;
 if (stores) pass('STORES_SOURCE', `config.stores 取自 data/stores.json（${stores.length} 条）`);
 else warn('STORES_SOURCE', 'data/stores.json 不存在，config.stores 用 2 条合成点位；D 接入真实数据后请重跑');
+
+if (opt.require) {
+  const { checkStoreGeometry } = await import('../src/engine/__tests__/store-geometry-check.mjs');
+  for (const { level, code, msg } of checkStoreGeometry(storeData)) add(level, code, msg);
+}
 
 const contractConfig = {
   floors: [6, 7, 8],
@@ -358,13 +364,13 @@ function checkMetrics(m) {
   }
 }
 
-function loadStores() {
+function loadStoreData() {
   const p = path.resolve(ROOT, 'data/stores.json');
   if (!existsSync(p)) return null;
   try {
     const raw = JSON.parse(readFileSync(p, 'utf8'));
     const arr = Array.isArray(raw) ? raw : raw.stores;
-    return Array.isArray(arr) && arr.length ? arr : null;
+    return Array.isArray(arr) && arr.length ? { stores: arr, floors: raw.floors } : null;
   } catch {
     return null;
   }
