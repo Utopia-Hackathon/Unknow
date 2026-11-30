@@ -245,6 +245,76 @@ function clampRect(x0, x1, z0, z1) {
 }
 
 /**
+ * 铺位多边形是否整块落在楼板的**外沿之内**（四角 + 四边中点 + 中心九点采样）。
+ * 判读的铺位矩形是目测框出来的，贴外墙的一排常常有角伸到轮廓外——画出来就是一只盒子悬在楼外。
+ * 只看外沿，不看中庭：中庭边上的铺位矩形本来就会压过洞口（判读误差，见 skippedInAtrium 规则），
+ * 那是 #106 正交图要修的事，不在这里硬收——硬收会把沿中庭一圈的店全剔掉。
+ */
+export function polyInsideFootprint(poly, floorId) {
+  const L = getLayout(floorId);
+  const xs = poly.map((p) => p[0]);
+  const zs = poly.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const pts = [...poly];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    pts.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+  }
+  pts.push([cx, cz]);
+  return pts.every(([x, z]) => pointInPolygon(x, z, L.outline)
+    || L.patches.some((p) => pointInPolygon(x, z, p.polygon))
+    || L.islands.some((isl) => pointInPolygon(x, z, isl.polygon)));
+}
+
+/** 九点都在楼板上、且不在中庭洞里（比 polyInsideFootprint 严一档，用于验收断言）。 */
+export function polyOnSlab(poly, floorId) {
+  return polyInsideFootprint(poly, floorId) && poly.every(([x, z]) => !inAtriumHole(x, z, floorId));
+}
+
+/**
+ * 把铺位收进楼板外沿：先按包围盒中心等比内收，收不下再朝楼板内侧平移（步长 0.5m，最多 10m）。
+ * 为什么允许平移：判读的外轮廓偏小，南侧一整排铺位（17 家，如 Prada / FILA / 李宁）落在
+ * 「轮廓与外墙之间的空带」里——它们的店心本来就在楼板外，靠缩小永远收不进来。
+ * 背景铺位是示意几何（不像 stores.json 的契约坐标那样权威），平移 1–3m 不改变「在哪一层、朝哪边」，
+ * 比让它们悬空或整排不画都更接近现场。平移量写进报告（shift），正交图到位后归零。
+ * 但调整有上限：缩到 60% 以下或要挪 5m 以上，说明这家店与判读轮廓根本对不上，
+ * 宁可这一家不画（与 skippedInAtrium / skippedForCore 同一处置），也不硬掰成一个小盒子。
+ * @returns {{poly:number[][], scale:number, shift:number}|null}
+ */
+export function fitToSlab(poly, floorId, { minScale = 0.6, maxShift = 5, step = 0.5 } = {}) {
+  if (polyInsideFootprint(poly, floorId)) return { poly, scale: 1, shift: 0 };
+  const xs = poly.map((p) => p[0]);
+  const zs = poly.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+
+  for (let s = 0.98; s >= minScale - 1e-9; s -= 0.02) {
+    const cand = poly.map(([x, z]) => [cx + (x - cx) * s, cz + (z - cz) * s]);
+    if (polyInsideFootprint(cand, floorId)) return { poly: cand, scale: s, shift: 0 };
+  }
+
+  // 平移方向按「朝中庭一侧」优先：外墙那一排要往楼里挪，不是往外挪。
+  const a = getLayout(floorId).atrium;
+  const inward = Math.atan2(a.cz - cz, a.cx - cx);
+  const dirs = [];
+  for (let k = 0; k < 16; k++) {
+    const ang = inward + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+    dirs.push([Math.cos(ang), Math.sin(ang)]);
+  }
+  for (let r = step; r <= maxShift + 1e-9; r += step) {
+    for (const [dx, dz] of dirs) {
+      const cand = poly.map(([x, z]) => [x + dx * r, z + dz * r]);
+      if (!pointInPolygon(cx + dx * r, cz + dz * r, getLayout(floorId).outline)) continue;
+      if (inAtriumHole(cx + dx * r, cz + dz * r, floorId)) continue;
+      if (polyInsideFootprint(cand, floorId)) return { poly: cand, scale: 1, shift: r };
+    }
+  }
+  return null;
+}
+
+/**
  * 点是否站在某层楼板上：在外轮廓内（或补板/岛台上）、且不在中庭洞里。
  * margin > 0 把中庭洞等效扩大（第一人称留安全余量）；对轮廓不外扩。
  * 第一人称靠它防掉楼、防走进中庭——A08 判据。

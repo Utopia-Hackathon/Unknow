@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getLayout } from './floorPlan.js';
-import { LEVELS, BOUNDS, VERTICAL_CORES } from './building.js';
+import { LEVELS, BOUNDS, VERTICAL_CORES, FLOOR_H, MASSING } from './building.js';
 
 // 楼层可见性 + 楼板几何。D007 / 契约 §四 setFloor：只切可见性，不重建场景。
 //
@@ -129,6 +129,39 @@ export function createFloorView(levels, scene) {
       addSlab(slabGeometry(isl.polygon), top);
     }
 
+    // —— 吊顶：第一人称时必须有一层天花 ——
+    // 单层视图里屋顶是收起来的（俯视要走光），所以从楼里抬头看到的是夜空，
+    // 读起来像「只有一块地板浮在空中」。吊顶放在上一层楼板的底面高度（8F 就是屋顶面），
+    // 挖掉中庭洞与扶梯口，和楼板同一套几何；只给第一人称开（总览俯视会被它挡住）。
+    // 材质带一点自发光：室内没有顶灯，纯靠环境光会把天花压成一块黑。
+    const ceiling = new THREE.Mesh(
+      slabGeometry(L.outline, [L.atrium, ...coreHoles]),
+      new THREE.MeshStandardMaterial({
+        color: 0xd6d0c2, roughness: 0.92, metalness: 0.02,
+        emissive: 0x4a4234, emissiveIntensity: 0.55, side: THREE.DoubleSide,
+      })
+    );
+    ceiling.position.set(0, level.y + FLOOR_H - 0.05, 0);
+    ceiling.userData = { kind: 'ceiling', floorId: level.id };
+    ceiling.visible = false;
+    scene.add(ceiling);
+
+    // —— 裙板：判读轮廓比外墙小时，轮廓与外墙之间有一条「没楼板的空带」——
+    //    判读轮廓是照斜拍导览牌取的，普遍比实际楼板小一圈（1F 南侧实测差约 6m）。
+    //    站在楼里回头看到的就是一条通往楼下的黑洞。这里在外壳footprint 上铺一块低 8cm 的暗色板，
+    //    空带里看到的是「低一阶的暗地面」，不再是空洞；真楼板在的地方被盖住，看不见它。
+    //    只在单层视图开：'全部' 视图楼板是半透明的，多一层暗板会把整个剖切视图压黑。
+    const skirt = new THREE.Mesh(
+      slabGeometry(MASSING[0].footprint, [L.atrium]),
+      new THREE.MeshStandardMaterial({
+        map: tiles, color: 0x6d7480, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide,
+      })
+    );
+    skirt.position.set(0, top - 0.08, 0);
+    skirt.userData = { kind: 'skirt', floorId: level.id };
+    skirt.visible = false;
+    scene.add(skirt);
+
     // —— 中庭边缘光带：贴着洞口走一圈，读作中庭栏杆的灯 ——
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshStandardMaterial({
       color: 0x3a3325, emissive: 0xd9b46a, emissiveIntensity: 0.5,
@@ -197,12 +230,13 @@ export function createFloorView(levels, scene) {
     backdropGroup.userData = { floorId: level.id, kind: 'backdrop-group' };
     scene.add(backdropGroup);
 
-    frames.set(level.id, { slabMeshes, surfaceMats, ring, rails, liner, pointGroup, backdropGroup });
+    frames.set(level.id, { slabMeshes, surfaceMats, ring, rails, liner, ceiling, skirt, pointGroup, backdropGroup });
   }
 
   let current = 'all';
   let detailLevel = 0;
   let cutaway = false;
+  let ceilingOn = false;  // 只在第一人称开：总览俯视会被吊顶挡住
 
   /**
    * 切层。floorId 为 'all' 或任一场景层。
@@ -221,6 +255,8 @@ export function createFloorView(levels, scene) {
       fr.ring.visible = visible;
       fr.rails.visible = visible;
       fr.liner.visible = visible && !isAll;
+      fr.ceiling.visible = visible && ceilingOn && !isAll;
+      fr.skirt.visible = visible && !isAll;
       fr.pointGroup.visible = visible;
       fr.backdropGroup.visible = visible && (!isAll || showShops);
 
@@ -260,9 +296,22 @@ export function createFloorView(levels, scene) {
     applyDetail();
   }
 
+  /**
+   * 吊顶开关（第一人称用）。关的时候楼板/铺位照常，只是抬头能看到夜空。
+   * 吊顶与「全部」视图互斥：俯视时天花正好横在相机与楼板之间。
+   */
+  function setCeilingVisible(on) {
+    ceilingOn = !!on;
+    for (const [id, fr] of frames) {
+      fr.ceiling.visible = ceilingOn && current !== 'all' && current === id;
+    }
+  }
+
   return {
     setFloor,
     setDetailLevel,
+    setCeilingVisible,
+    getCeilingVisible: () => ceilingOn,
     getDetailLevel: () => detailLevel,
     getFloor: () => current,
     getGroup: (floorId) => frames.get(floorId)?.pointGroup,

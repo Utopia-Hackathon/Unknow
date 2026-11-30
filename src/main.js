@@ -142,6 +142,7 @@ function buildShops() {
     report.push({
       level: level.id, points: res.pointCount, backdrop: res.backdropCount, ...v,
       skippedInAtrium: res.skippedInAtrium, cutForCore: res.cutForCore, skippedForCore: res.skippedForCore,
+      insetForSlab: res.insetForSlab, movedForSlab: res.movedForSlab, skippedOffSlab: res.skippedOffSlab,
     });
   }
 
@@ -243,6 +244,30 @@ function toggleCutaway() {
   }
 }
 
+// 点中一家店：跳转 / 导览 / 从入口出发，三选一（D007）。搜索命中的唯一结果也走这里。
+function pickStore(s) {
+  guide.highlightStore(s.id);
+  if (startFromEntrance) {
+    // #101：从主入口出发，穿门洞、经大堂、乘扶梯到目标店，全程连续镜头
+    startFromEntrance = false;
+    if (ui.entranceBtn) ui.entranceBtn.textContent = '从入口出发';
+    const ok = guide.fromEntrance(s.id, { stepMode });
+    if (ok) setMessage(`从主入口前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
+    startStoreId = s.id;
+    return;
+  }
+  if (startStoreId && startStoreId !== s.id) {
+    const ok = guide.guideTo(startStoreId, s.id, { stepMode });
+    if (ok) {
+      setMessage(`从「${stores.find((x) => x.id === startStoreId)?.name}」前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
+    }
+  } else {
+    const ok = guide.flyToStore(s.id);
+    setMessage(ok ? `镜头飞近「${s.name}」门口` : `「${s.name}」缺少 entrance 坐标，数据待补`);
+  }
+  startStoreId = s.id;
+}
+
 function showResult(result) {
   if (!ui.results) return;
   ui.results.innerHTML = '';
@@ -252,31 +277,16 @@ function showResult(result) {
       btn.type = 'button';
       btn.className = 'result-item';
       btn.textContent = `${s.name} · ${LEVELS.find((f) => f.id === s.floor)?.name || s.floor}`;
-      btn.addEventListener('click', () => {
-        guide.highlightStore(s.id);
-        if (startFromEntrance) {
-          // #101：从主入口出发，穿门洞、经大堂、乘扶梯到目标店，全程连续镜头
-          startFromEntrance = false;
-          if (ui.entranceBtn) ui.entranceBtn.textContent = '从入口出发';
-          const ok = guide.fromEntrance(s.id, { stepMode });
-          if (ok) setMessage(`从主入口前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
-          startStoreId = s.id;
-          return;
-        }
-        if (startStoreId && startStoreId !== s.id) {
-          const ok = guide.guideTo(startStoreId, s.id, { stepMode });
-          if (ok) {
-            setMessage(`从「${stores.find((x) => x.id === startStoreId)?.name}」前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
-          }
-        } else {
-          const ok = guide.flyToStore(s.id);
-          setMessage(ok ? `镜头飞近「${s.name}」门口` : `「${s.name}」缺少 entrance 坐标，数据待补`);
-        }
-        startStoreId = s.id;
-      });
+      btn.addEventListener('click', () => pickStore(s));
       ui.results.appendChild(btn);
     }
-    setMessage(result.message, 'ok');
+    if (result.matches.length === 1) {
+      // #118-4：只搜到一家就直接出动作。首屏提示是「搜索店名生成导览路径」——
+      // 搜索完还要再点一下小条目才动，演示时会以为搜索没反应。
+      pickStore(result.matches[0]);
+    } else {
+      setMessage(result.message, 'ok');
+    }
   } else if (result.status === 'noCoords') {
     const c = result.matches[0];
     setMessage(`<strong>数据待补</strong><br/>${c.note}<br/><span class="dim">来源：${c.source}；未虚构点位坐标</span>`, 'warn');
@@ -304,6 +314,10 @@ function setViewMode(mode) {
   viewMode = mode;
   if (mode === 'firstPerson') {
     orbit.enabled = false;
+    floorView.setCeilingVisible(true);
+    // 抬头看中庭洞时，屋顶不能收起来——收起后洞里就是夜空，「室内」立刻穿帮。
+    // 屋顶在头顶 2–3m 以上，站在楼里不挡视线。
+    shell?.setRoofVisible(true);
     // 从当前所在层进入；「全部」视图时落到 1F 大堂（主入口里面），不站到半空。
     let cur = floorView.getFloor();
     if (cur === 'all') {
@@ -332,6 +346,7 @@ function setViewMode(mode) {
   } else {
     pointer.unlock();
     orbit.enabled = true;
+    floorView.setCeilingVisible(false);
     focusFloor(floorView.getFloor());
     setMessage('已切回总览视角');
   }
@@ -535,6 +550,21 @@ async function init() {
   const dashboard = createDashboard({ root: document.getElementById('dashboard'), stores });
   document.getElementById('dash-btn')?.addEventListener('click', () => dashboard.open());
   window.__dashboard = dashboard; // 调试/联调入口：window.__dashboard.bindWorld(world)
+
+  // 取证/调试钩子（与 __sceneReport / __perf / __dashboard 同一约定）：只读引用 + 固定机位，
+  // 不参与业务逻辑。A13 的浏览器层复核（四向外观、俯视、贴墙走）靠 UI 按钮摆不出同一机位，
+  // scripts/capture-a13-views.mjs 用 setPose 复现；姿态固定，谁跑都是同一张图。
+  window.__view = {
+    scene, camera, renderer, floorView, shell, orbit,
+    setPose(p, t) {
+      camera.position.set(p[0], p[1], p[2]);
+      orbit.target.set(t[0], t[1], t[2]);
+      orbit.update();
+    },
+    getPose() {
+      return { p: camera.position.toArray(), t: orbit.target.toArray() };
+    },
+  };
 
   setMessage('点击<strong>主入口</strong>进入商场；或搜索店名生成导览路径', 'ok');
 }
