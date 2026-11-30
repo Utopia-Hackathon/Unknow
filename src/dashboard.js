@@ -1,11 +1,17 @@
 import { createMockWorld } from './mockWorld.js';
 import { advisor } from './advisor.js';
+import { createWorld } from './engine/index.js';
+import { createEngineAdapter } from './engineAdapter.js';
+import { demoConfig } from './demoScenario.js';
+import { DEMO_TABLES, DEMO_TABLE_LABELS } from './demoTables.js';
 
 // F02/F03 界面（C 侧）。
 //
 // D 的 src/engine/ 只给纯逻辑（Issue #14 原话「不做 UI——界面由 C 画，你只给数据结构」）。
-// 本文件先把界面与交互跑通，用合成事件喂数据；等 D 的 world 一交，
-// 调 bindWorld(world) 就切到真引擎，界面代码不用改。
+// 看板默认就吃真引擎（#118 第 3 项 / #118 第 4 项）：输入来自 demoScenario 的演示假设，
+// 指标一律由 src/engine/ 算出，经 engineAdapter 适配成界面形状。
+// bindWorld(world) 仍可整体替换数据源；mockWorld 只作为「引擎构造失败」时的兜底，
+// 出现兜底时看板会挂红色提示，绝不静默降级冒充真引擎。
 //
 // 验收对齐：
 //   A04 释放空桌 → 叫号且解释跳号原因（skipped.reason 必须显示）
@@ -22,12 +28,11 @@ const EVENT_META = {
   lost:     { label: '流失', color: '#fda4af' },
 };
 
-const TABLES = [
-  { id: 't1', label: '2人桌 A', seats: 2 },
-  { id: 't2', label: '2人桌 B', seats: 2 },
-  { id: 't3', label: '4人桌 A', seats: 4 },
-  { id: 't4', label: '6人桌 A', seats: 6 },
-];
+const TABLES = DEMO_TABLES.map((t) => ({
+  id: t.id,
+  label: DEMO_TABLE_LABELS[t.id] ?? `${t.seats}人桌`,
+  seats: t.seats,
+}));
 
 function el(tag, cls, html) {
   const n = document.createElement(tag);
@@ -46,12 +51,34 @@ function signedPct(value) {
   return `${value > 0 ? '+' : ''}${points}pp`;
 }
 
+/**
+ * 构造看板默认数据源：真引擎 + 适配层。
+ * 引擎或适配层抛错时退回 mockWorld，并把原因带出去给界面显式提示（不静默降级）。
+ * @param {Array} stores 点位表
+ */
+function createDefaultWorld(stores) {
+  try {
+    return { world: createEngineAdapter(createWorld(demoConfig(stores))), source: 'engine', error: null };
+  } catch (error) {
+    return {
+      world: createMockWorld(),
+      source: 'mock-fallback',
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   if (!root) return null;
 
-  // 默认走 mock world——与 D 契约同形，bindWorld() 可覆盖（Issue #41）
-  let world = createMockWorld();
+  const initial = createDefaultWorld(stores);
+  let world = initial.world;
   let events = world.getEvents();
+  // 数据源：'engine' = 真引擎（默认）；'mock-fallback' = 引擎构造失败后的兜底
+  let source = initial.source;
+  // t=0 时引擎窗口里还没有结局（样本量为 0），预跑半个窗口让指标卡一打开就有数；
+  // 推进后的事件不会丢——getEvents() 在全量口径下自带。
+  world.tick(60);
   let metrics = world.getMetrics();
   let tableStates = new Map(world.tables.map((t) => [t.id, t.occupied ? 'occupied' : 'available']));
 
@@ -131,9 +158,23 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   // —— 指标卡（A07 硬判据） ——
   const metricSec = el('section', 'dash-sec');
   metricSec.appendChild(el('h3', '', '主指标：顾客流失率（F03-01）'));
+  // 数据来源横幅：只有退回 mockWorld 时才出现；真引擎默认不打扰
+  const sourceWarn = el('div', 'dash-source-warn');
+  sourceWarn.hidden = true;
+  metricSec.appendChild(sourceWarn);
   const metricBox = el('div', 'dash-metrics');
   metricSec.appendChild(metricBox);
   root.appendChild(metricSec);
+
+  /** 记录当前数据源并同步横幅；bindWorld() 换源时走同一条路径。 */
+  function setSource(next, error) {
+    source = next;
+    sourceWarn.hidden = next === 'engine';
+    sourceWarn.textContent = next === 'engine'
+      ? ''
+      : '引擎未就绪，指标暂来自 mockWorld 兜底数据，不作为验收依据';
+    if (error) console.warn('[dashboard] 真引擎构造失败，已退回 mockWorld：', error);
+  }
 
   function renderMetrics() {
     metricBox.innerHTML = '';
@@ -141,12 +182,14 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
     // 早先这里写成 metrics.value，导致 n=60 也被判成「样本不足」。
     const rate = metrics.lossRate ?? metrics.value;
     const insufficient = rate == null || metrics.sampleSize < 30;
+    // 窗口分钟数取引擎口径（windowMinutes），取不到才退回 120，避免写死数字
+    const windowMinutes = metrics.windowMinutes ?? metrics.window?.minutes ?? 120;
     const main = el('div', 'dash-main');
     main.innerHTML =
       `<div class="dash-value ${insufficient ? 'dim' : ''}">${insufficient ? '样本不足' : pct(rate)}</div>` +
       `<div class="dash-formula">流失率 = 流失人数 ÷ (入座人数 + 流失人数)</div>` +
       `<div class="dash-facts">` +
-      `<span>统计窗口 120 分钟</span>` +
+      `<span>统计窗口 ${windowMinutes} 分钟</span>` +
       `<span>n = ${metrics.sampleSize ?? 0}（入座 + 流失）</span>` +
       `<span>另有 ${metrics.censored ?? 0} 人仍在排队，未计入</span>` +
       `<span class="dash-sim">模拟数据 · 在这组模拟参数下</span>` +
@@ -252,6 +295,8 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
     },
     bindWorld(nextWorld) {
       world = nextWorld || createMockWorld();
+      // 换源必须标明来路：传 null 或没有 getMetrics 的就不算真引擎（#118 第 4 项）
+      setSource(world === initial.world || typeof world.getMetrics === 'function' ? 'engine' : 'mock-fallback');
       // 真引擎可能没有 tables；没有就沿用当前 UI 状态，不强求
       if (Array.isArray(world.tables)) {
         tableStates = new Map(world.tables.map((t) => [t.id, t.occupied ? 'occupied' : 'available']));
@@ -269,7 +314,7 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
       if (world.getMetrics) updateMetrics(world.getMetrics());
       runScenario();
     },
-    getState: () => ({ events, metrics, tableStates: [...tableStates.entries()], hasEngine: !!world }),
+    getState: () => ({ events, metrics, tableStates: [...tableStates.entries()], hasEngine: !!world, source }),
     destroy() { root.innerHTML = ''; root.classList.remove('open'); },
   };
 }

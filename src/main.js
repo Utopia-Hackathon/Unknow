@@ -7,6 +7,9 @@ import { createFloorView } from './floorView.js';
 import { searchStores } from './search.js';
 import { createGuide } from './guide.js';
 import { createDashboard } from './dashboard.js';
+import { createEngineAdapter } from './engineAdapter.js';
+import { createWorld } from './engine/index.js';
+import { DEMO_SEED, demoConfig } from './demoScenario.js';
 import { createPerfMonitor, pixelRatioFor } from './perf.js';
 import { loadStorefront } from './texturePipeline.js';
 import { isDryRun } from './textureManifest.js';
@@ -546,7 +549,8 @@ async function init() {
   }
   requestAnimationFrame(animate);
 
-  // F02/F03 看板：先用合成事件跑通界面，D 的 world 交上来后调 dashboard.bindWorld(world) 即可
+  // F02/F03 看板：默认吃真引擎（输入 = demoScenario 假设，指标由 src/engine/ 算出），
+  // 门店直接传点位表——影院等不适合排队的点位由 demoScenario.demoStores 过滤。
   const dashboard = createDashboard({ root: document.getElementById('dashboard'), stores });
   document.getElementById('dash-btn')?.addEventListener('click', () => dashboard.open());
   window.__dashboard = dashboard; // 调试/联调入口：window.__dashboard.bindWorld(world)
@@ -565,6 +569,16 @@ async function init() {
       return { p: camera.position.toArray(), t: orbit.target.toArray() };
     },
   };
+
+  // 演示直达：?dash=1 打开看板，?seed=<n> 换一组客流（换种子只换输入，不换算法）。
+  // 默认种子的结果与单测/check-dashboard-engine.mjs 一致，便于答辩时对账。
+  const params = new URLSearchParams(window.location.search);
+  const seed = Number(params.get('seed'));
+  if (Number.isInteger(seed) && seed > 0 && seed !== DEMO_SEED) {
+    dashboard.bindWorld(createEngineAdapter(createWorld(demoConfig(stores.slice(), seed))));
+  }
+  if (params.get('dash') === '1') dashboard.open();
+
 
   setMessage('点击<strong>主入口</strong>进入商场；或搜索店名生成导览路径', 'ok');
 }

@@ -45,7 +45,7 @@ npm run preview      # 预览构建产物
 | `node scripts/check-stores.mjs` | `data/stores.json` 字段与坐标契约校验 | CI `data` job 每次 PR 执行 |
 | `node --test src/engine/__tests__/*.test.mjs` | 决策引擎单测 | CI `engine` job 使用 Node 22 执行 |
 | `node scripts/check-engine-contract.mjs --require` | 引擎接口契约（CONTRACTS §三 + METRICS_DEF §6） | CI `engine` job 使用验收模式，入口缺失也会使 job 失败 |
-| `node --test src/*.test.mjs src/engine/__tests__/*.test.mjs` | 单测全套（8 个文件：`advisor` 11 / `floorPlan` 11 / `mockWorld` 6 / `perf` 11 / `textureManifest` 8 / `scenario` 5 / `world` 9 / `acceptance-criteria` 5） | 2026-11-28 22:40 在 main `a33ee35` 快照实测 **66/66 全过、0 fail、0 skipped**。**订正**：此前记「57/57」是 #78 合入前（7 个文件）的旧数；本次按 8 个文件逐个跑并加总核对（11+11+6+11+8+5+9+5=66）。**逻辑单测不等于 GPU 帧率判据**（#19 仍待 GPU 机） |
+| `node --test src/*.test.mjs src/engine/__tests__/*.test.mjs` | 单测全套（10 个文件：`advisor` 11 / `engineAdapter` 9 / `engineAdapter.attribution` 4 / `floorPlan` 11 / `mockWorld` 6 / `perf` 11 / `textureManifest` 8 / `scenario` 5 / `world` 9 / `acceptance-criteria` 5） | 2026-11-30 在分支 `fix/issue-118-datalink`（基线 `0dc547e`）实测 **92/92 全过、0 fail、0 skipped**（11+9+4+11+6+11+8+5+9+5=92）。此前记录的 66/66 是 #78 合入后、`engineAdapter` 尚未入库时的旧数。**逻辑单测不等于 GPU 帧率判据**（#19 仍待 GPU 机） |
 | `node scripts/check-acceptance-cdp.mjs --port 9222` | 浏览器验收探针（A01/A02/A04/A06/A07/A12，需先起 Chrome 调试端口） | 2026-11-28 新增（#53）；本机软渲染下全量有 5 项超时 WARN，看板子集 PASS 3 / FAIL 0 / SKIP 1 |
 | `node scripts/check-dashboard-engine.mjs` | 真引擎集成复核（A04–A07，Node 无头 DOM stub） | 2026-11-28 新增（#74）；当前报 DEF-DASH-01/02 两缺陷（派 C #73），引擎真值 50.0%/n=40；`--strict` 缺陷未修尽时 exit 1 |
 | **一键复跑索引** | `docs/EVIDENCE_INDEX.md` | 评委照表敲命令即可复现各判据；命令通过 ≠ 验收通过，判定仍以 `ACCEPTANCE.md` 为准 |
