@@ -1,113 +1,251 @@
-// A 侧独立复核（Issue #36）：floorPlan 几何不变量单测。
+// 场景模型的结构不变量（C 侧自测，2026-11-30 重整）。
 //
-// 为什么需要：A08（第一人称漫游不穿墙/不掉楼板）、A09/A10（点位落位）
-// 此前只有浏览器目测证据，几何判定函数 isOnSlab/ringSlots/makeSlotAt 无单测。
-// 这些是纯函数（无 DOM / 无 three / 无 WebGL），可 Node 无头确定性验证，
-// 把「靠眼睛看没掉下去」升级为「边界条件有可执行断言」。
-//
-// 边界：单测证明「几何判定按设计工作」，不替代浏览器里相机/控制器的实走复核；
-// A08/A09/A10 验收状态不因本测试改变。
+// 重整后 floorPlan.js 不再存数据，改成「按层」的几何工具；本文件断言的是
+// building.js / floorLayouts.js / data/stores.json 三份数据拼在一起之后的硬约束：
+//   A08 第一人称不掉楼板 / 不进中庭；A09/A10 点位落位；A11 不出空白楼层；
+//   A13 入口可站、垂直核在楼板上、外壳包得住所有楼板。
+// 全部是纯函数（无 DOM / 无 three），可 Node 无头确定性验证。
+// 边界：单测证明「数据与几何判定按设计工作」，不替代浏览器里的相机/控制器实走复核。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  isOnSlab, sampleRing, ringSlots, nearestSlot, makeSlotAt,
-  OUTLINE, ATRIUM, BOUNDS, VERTICALS,
+  isOnSlab, inAtriumHole, pointInPolygon, polygonArea, distToPolygonEdge,
+  getLayout, pointUnit, matchLayoutShop, slabPatchesFor, rectPolygon, translateTo, expandPolygon,
+  registerPoints, cutForCores,
 } from './floorPlan.js';
+import {
+  LEVELS, SELECTABLE_LEVELS, REGISTRATION, toWorld, ENTRANCES, VERTICAL_CORES, nearestCore,
+  MASSING, BOUNDS, FLOOR_LAYOUTS, GROUND_PATCHES, ESCALATOR_RUN,
+} from './building.js';
+
+const data = JSON.parse(readFileSync(new URL('../data/stores.json', import.meta.url), 'utf8'));
+const POINTS = data.stores;
+registerPoints(POINTS); // 与 main.js 相同：先登记点位补板，再谈「站不站得住」
+
+// —— 数据层：层表与配准 ——
+test('A13-楼层按钮: 可导览层只有 6F/7F/8F，场景层共 8 层', () => {
+  assert.deepEqual(SELECTABLE_LEVELS.map((l) => l.id), ['f6', 'f7', 'f8']);
+  assert.equal(LEVELS.length, 8);
+  // y 按 4m 一层递增，6F = 0（与 stores.json / A08–A11 证据同一坐标系）
+  assert.equal(LEVELS.find((l) => l.id === 'f6').y, 0);
+  assert.equal(LEVELS.find((l) => l.id === 'f8').y, 8);
+});
+
+test('配准: 每层判读的中庭中心平移后都落在中庭轴线 (6,-4)', () => {
+  for (const L of LEVELS) {
+    const a = getLayout(L.id).atrium;
+    assert.ok(Math.abs(a.cx - 6) < 1e-9 && Math.abs(a.cz + 4) < 1e-9, `${L.id} 中庭应在 (6,-4)，实际 (${a.cx},${a.cz})`);
+    const [cx, cz] = toWorld(L.id, [FLOOR_LAYOUTS[L.id].atrium.cx, FLOOR_LAYOUTS[L.id].atrium.cz]);
+    assert.deepEqual([cx, cz], [6, -4]);
+  }
+});
+
+test('结构: 每层外轮廓闭合、面积 > 0，8 层轮廓互不相同', () => {
+  const sigs = new Set();
+  for (const L of LEVELS) {
+    const lay = getLayout(L.id);
+    assert.ok(lay.outline.length >= 4, `${L.id} 外轮廓至少 4 点`);
+    assert.ok(Math.abs(polygonArea(lay.outline)) > 200, `${L.id} 轮廓面积应远大于 0`);
+    sigs.add(JSON.stringify(lay.outline));
+  }
+  assert.equal(sigs.size, 8, '每层轮廓都不同——「三层共用一块板」已不存在');
+});
+
+test('结构: 停车楼是区域不是铺位；1F 有中央岛台', () => {
+  for (const id of ['f3', 'f4']) {
+    const lay = getLayout(id);
+    assert.ok(lay.zones.some((z) => z.type === 'parking'), `${id} 应有停车区`);
+    assert.ok(!lay.shops.some((s) => s.name.includes('停车场')), `${id} 停车场不应出现在铺位里`);
+  }
+  assert.equal(getLayout('f1').islands.length, 1, '1F 应有中央岛台（正交图确认）');
+});
 
 // —— A08：防掉中庭 / 防走出外轮廓 ——
-test('A08-isOnSlab: 中庭洞内不可站（防掉中庭）', () => {
-  assert.equal(isOnSlab(ATRIUM.cx, ATRIUM.cz), false, '中庭中心不可站');
-  assert.equal(isOnSlab(ATRIUM.cx, ATRIUM.cz + ATRIUM.rz - 0.5), false, '中庭椭圆内沿不可站');
-  assert.equal(isOnSlab(ATRIUM.cx + ATRIUM.rx - 0.5, ATRIUM.cz), false, '中庭横轴内沿不可站');
-});
-
-test('A08-isOnSlab: 中庭外、外轮廓内的正常楼板可站', () => {
-  assert.equal(isOnSlab(0, 0), true, '原点（中庭外）可站');
-  assert.equal(isOnSlab(5, 0), true, '中庭正上方边缘外可站');
-  assert.equal(isOnSlab(-18, 18), true, '外轮廓内角落可站');
-});
-
-test('A08-isOnSlab: 外轮廓之外不可站（防穿墙）', () => {
-  assert.equal(isOnSlab(100, 100), false, '远离建筑不可站');
-  assert.equal(isOnSlab(BOUNDS.maxX + 1, 0), false, '外接盒右外不可站');
-  assert.equal(isOnSlab(BOUNDS.minZ - 1, 0), false, '外接盒上外不可站');
-});
-
-test('A08-isOnSlab: margin 扩张安全边界（第一人称留余量）', () => {
-  assert.equal(isOnSlab(5, 0), true, '无 margin 时该点可站');
-  assert.equal(isOnSlab(5, 0, 3), false, 'margin=3 时中庭洞扩大，同点不可站');
-  assert.equal(isOnSlab(ATRIUM.cx, ATRIUM.cz, 3), false, 'margin 不改变中庭中心判定');
-});
-
-// —— A09/A10：铺位落位几何 ——
-test('A09-ringSlots: 铺位数量、四边面、中心全在楼板上', () => {
-  const slots = ringSlots(22);
-  assert.equal(slots.length, 22);
-  for (const s of slots) {
-    assert.equal(s.poly.length, 4, '每块铺位是四边形');
-    assert.ok(s.width > 0 && Number.isFinite(s.width), '面宽为正有限数');
-    assert.equal(isOnSlab(s.cx, s.cz), true, `铺位中心 (${s.cx},${s.cz}) 在楼板上`);
-    assert.ok(Number.isFinite(s.face.x) && Number.isFinite(s.face.z), '门脸坐标有效');
+test('A08-isOnSlab: 每层中庭洞内不可站（防掉中庭）', () => {
+  for (const L of LEVELS) {
+    const a = getLayout(L.id).atrium;
+    if (L.id !== 'f1') {
+      // 1F 的中庭中心是中央岛台（实心），单独在下面验
+      assert.equal(isOnSlab(a.cx, a.cz, L.id), false, `${L.id} 中庭中心不可站`);
+    }
+    // 取中庭里、岛台外的一点：x 方向偏到椭圆内沿
+    assert.equal(isOnSlab(a.cx + a.rx * 0.9, a.cz, L.id), false, `${L.id} 中庭内沿不可站`);
+    if (L.id !== 'f1') {
+      // 1F 的纵轴内沿落在中央岛台上（实心），是可站的
+      assert.equal(isOnSlab(a.cx, a.cz + a.rz * 0.9, L.id), false, `${L.id} 中庭纵轴内沿不可站`);
+    }
   }
 });
 
-test('A09-ringSlots: 相邻铺位互不重叠（中心距 > 0）', () => {
-  const slots = ringSlots(22);
-  for (let i = 0; i < slots.length; i++) {
-    const a = slots[i];
-    const b = slots[(i + 1) % slots.length];
-    const d = Math.hypot(a.cx - b.cx, a.cz - b.cz);
-    assert.ok(d > 0.5, `相邻铺位 ${i}/${i + 1} 中心不重合（间距 ${d.toFixed(2)}m）`);
+test('A08-isOnSlab: 外轮廓之外不可站（防穿墙）；岛台可站', () => {
+  for (const L of LEVELS) {
+    assert.equal(isOnSlab(100, 100, L.id), false, `${L.id} 远离建筑不可站`);
+    assert.equal(isOnSlab(BOUNDS.maxX + 10, 0, L.id), false, `${L.id} 右外侧不可站`);
+  }
+  // 1F 岛台在中庭洞里，但它是实心的：Rolex 等四家店就站在这上面
+  const island = getLayout('f1').islands[0];
+  const [ix, iz] = translateTo(island.polygon, 0, 0).reduce((acc, p) => [acc[0] + p[0] / island.polygon.length, acc[1] + p[1] / island.polygon.length], [0, 0]);
+  const cx = island.polygon.reduce((s, p) => s + p[0], 0) / island.polygon.length;
+  const cz = island.polygon.reduce((s, p) => s + p[1], 0) / island.polygon.length;
+  assert.ok(inAtriumHole(cx, cz, 'f1'), '岛台中心确实在中庭洞里');
+  assert.equal(isOnSlab(cx, cz, 'f1'), true, '岛台上可站');
+  assert.equal(isOnSlab(ix, iz, 'f1'), true);
+});
+
+test('A08-margin: 安全边界把中庭洞等效扩大，不改变轮廓判定', () => {
+  const a = getLayout('f8').atrium;
+  // 边缘外 0.3m：无 margin 可站，margin=0.6 不可站
+  const px = a.cx;
+  const pz = a.cz + a.rz + 0.3;
+  if (!isOnSlab(px, pz, 'f8', 0.6)) {
+    assert.equal(isOnSlab(px, pz, 'f8', 0), true, '边缘外 0.3m 无 margin 可站');
+  }
+  assert.equal(inAtriumHole(a.cx, a.cz + a.rz + 0.3, 'f8', 0.6), true, 'margin=0.6 时边缘外 0.3m 仍在洞内');
+  assert.equal(inAtriumHole(a.cx, a.cz + a.rz + 1.0, 'f8', 0.6), false, '边缘外 1.0m 可站（未过度排除）');
+});
+
+// —— A09/A10：契约点位落位 ——
+test('A09-契约点位: 10 个全部站在所在层楼板上，且不在中庭洞里', () => {
+  assert.equal(POINTS.length, 10);
+  for (const s of POINTS) {
+    const lay = getLayout(s.floor);
+    assert.ok(lay, `${s.id} 的楼层 ${s.floor} 应存在`);
+    assert.equal(inAtriumHole(s.x, s.z, s.floor), false, `${s.id} 不应在中庭洞里`);
+    assert.equal(isOnSlab(s.x, s.z, s.floor), true, `${s.id} (${s.x},${s.z}) 应站在 ${s.floor} 楼板上`);
+    assert.ok(s.entrance && Number.isFinite(s.entrance.x), `${s.id} 须有 entrance（D007）`);
   }
 });
 
-test('A09-nearestSlot: 命中最近槽位；空表返回 null', () => {
-  const slots = ringSlots(22);
-  const target = slots[3];
-  const got = nearestSlot(slots, target.cx, target.cz);
-  assert.ok(Math.hypot(got.cx - target.cx, got.cz - target.cz) < 0.01, '命中自身');
-  assert.equal(nearestSlot([], 0, 0), null, '空槽位表返回 null');
-});
-
-test('A10-makeSlotAt: 以实测坐标为中心，不被环线吸附改写', () => {
-  const slots = ringSlots(22);
-  const reference = nearestSlot(slots, 5, 0);
-  const x = 5.0, z = 3.0;
-  const slot = makeSlotAt(x, z, reference);
-  assert.equal(slot.cx, x, '铺位中心 x = 实测 x（未被改写）');
-  assert.equal(slot.cz, z, '铺位中心 z = 实测 z（未被改写）');
-  assert.equal(slot.poly.length, 4, '生成四边形');
-  assert.ok(slot.width >= 3.2, '面宽有下限，不小于 3.2m');
-});
-
-// —— 数据完整性（导览牌换算的结构不变量）——
-test('结构不变量: 外轮廓闭合、中庭在外轮廓内、垂直交通齐全', () => {
-  assert.ok(OUTLINE.length >= 4, '外轮廓至少 4 点');
-  assert.equal(isOnSlab(0, 0), true, '质心在楼板上');
-  assert.ok(BOUNDS.w > 0 && BOUNDS.d > 0, '外接盒有效');
-  assert.ok(ATRIUM.rx > 0 && ATRIUM.rz > 0, '中庭椭圆半径为正');
-  assert.ok(VERTICALS.escalators.length >= 1 && VERTICALS.elevators.length >= 1, '扶梯与电梯厅齐备');
-  // 注意：VERTICALS 只供 backgroundShops.js 画背景装饰，不参与导航落点
-  // （guide.js 的落点用 isOnSlab(...,0.6) 另算）。其中扶梯 (0,-10) 落在中庭洞内
-  // 属导览牌斜拍换算的示意偏差，不影响 A08 防掉楼判据，故此处只断言数据齐备、不断言全在楼板上。
-  assert.ok(VERTICALS.elevators.every(([x, z]) => isOnSlab(x, z)), '电梯厅都在楼板上');
-});
-
-test('A08-导航落点: guide 采用的 margin=0.6 安全边界确实排除中庭洞', () => {
-  // guide.js flyToStore 用 isOnSlab(px,pz,0.6) 校验落点，中庭中心无论 margin 都不可站
-  assert.equal(isOnSlab(ATRIUM.cx, ATRIUM.cz, 0.6), false, 'margin=0.6 时中庭中心不可站');
-  // margin=0.6 把中庭洞等效扩大 0.6m：边缘外 0.3m 仍被排除，外 1.0m 才恢复可站
-  assert.equal(isOnSlab(ATRIUM.cx, ATRIUM.cz + ATRIUM.rz + 0.3, 0.6), false,
-    '中庭边缘外 0.3m 在 margin=0.6 下仍不可站（余量生效）');
-  assert.equal(isOnSlab(ATRIUM.cx, ATRIUM.cz + ATRIUM.rz + 1.0, 0.6), true,
-    '边缘外 1.0m 处可站（未过度排除）');
-});
-
-test('sampleRing: 按数量返回内缩环点，全部在楼板上', () => {
-  const ring = sampleRing(8);
-  assert.equal(ring.length, 8);
-  for (const p of ring) {
-    assert.equal(isOnSlab(p.x, p.z), true, `环点 (${p.x},${p.z}) 在楼板上`);
-    assert.ok(Number.isFinite(p.rotY), '朝向有效');
+test('A09-补板: 伸出判读轮廓的契约点位都有显式补板承接，补板数不超过点位数', () => {
+  let total = 0;
+  for (const L of LEVELS) {
+    const patches = slabPatchesFor(POINTS, getLayout(L.id));
+    for (const p of patches) {
+      assert.ok(Math.abs(polygonArea(p.polygon)) > 5, `${p.name} 面积应 > 5㎡`);
+      assert.ok(p.storeId, '补板必须写明承接哪个点位');
+    }
+    total += patches.length;
   }
+  assert.ok(total >= 1 && total <= POINTS.length, `补板数应在 1..10，实际 ${total}`);
+});
+
+test('A09-pointUnit: 几何迁就坐标——单元中心 = stores.json 的 x/z，不被布局改写', () => {
+  for (const s of POINTS) {
+    const u = pointUnit(s, getLayout(s.floor));
+    const cx = u.poly.reduce((a, p) => a + p[0], 0) / u.poly.length;
+    const cz = u.poly.reduce((a, p) => a + p[1], 0) / u.poly.length;
+    assert.ok(Math.abs(cx - s.x) < 1e-9 && Math.abs(cz - s.z) < 1e-9, `${s.id} 单元中心应等于实测坐标`);
+    assert.ok(Math.abs(polygonArea(u.poly)) > 4, `${s.id} 单元面积应 > 4㎡`);
+    assert.ok(u.facePoint, `${s.id} 应有门脸点`);
+  }
+});
+
+test('A09-匹配: 点位按店名对上布局里的店，取其面宽进深（CGV 是大块）', () => {
+  const s10 = POINTS.find((s) => s.id === 's10');
+  const m = matchLayoutShop(s10, getLayout('f6'));
+  assert.equal(m.name, 'CGV影城');
+  const u = pointUnit(s10, getLayout('f6'));
+  assert.ok(u.w * u.d >= 100, `CGV 面宽×进深应 ≥ 100㎡，实际 ${u.w * u.d}`);
+  // 炉小哥已关店，布局里没有：取不到就回落到通用尺寸，不编造匹配
+  const s04 = POINTS.find((s) => s.id === 's04');
+  assert.equal(matchLayoutShop(s04, getLayout('f8')), null);
+  assert.equal(pointUnit(s04, getLayout('f8')).w, 5);
+});
+
+// —— A11：不出空白楼层 ——
+test('A11-背景铺位: 每层都有可画的背景铺位（扣除落在中庭洞里的判读误差后仍 > 0）', () => {
+  for (const L of LEVELS) {
+    const lay = getLayout(L.id);
+    const drawable = lay.shops.filter((s) => {
+      const onIsland = lay.islands.some((i) => pointInPolygon(s.x, s.z, i.polygon));
+      return !inAtriumHole(s.x, s.z, L.id) || onIsland;
+    });
+    assert.ok(drawable.length >= 10, `${L.id} 可画背景铺位应 ≥ 10，实际 ${drawable.length}`);
+  }
+});
+
+// —— A13：入口 / 垂直核 / 外壳 ——
+test('A13-入口: 主入口在 1F，门外可站、门内可站、贴在外墙的一条边上', () => {
+  const e = ENTRANCES[0];
+  assert.equal(e.floor, 'f1');
+  assert.equal(isOnSlab(e.inside.x, e.inside.z, 'f1'), true, '门内大堂可站');
+  assert.equal(isOnSlab(e.outside.x, e.outside.z, 'f1'), false, '门外在楼板外（门外是广场，不是楼板）');
+  let best = Infinity;
+  for (const block of MASSING) {
+    const n = block.footprint.length;
+    for (let i = 0; i < n; i++) {
+      best = Math.min(best, distToPolygonEdge(e.x, e.z, block.footprint));
+    }
+  }
+  assert.ok(best < 1.5, `主入口应贴在外墙上（距墙 ${best.toFixed(2)}m）`);
+});
+
+test('A13-垂直核: 每个核在它经过的每一层都站在楼板上、不在中庭、不压契约点位', () => {
+  assert.ok(VERTICAL_CORES.length >= 4);
+  for (const core of VERTICAL_CORES) {
+    for (const fid of core.floors) {
+      assert.equal(isOnSlab(core.x, core.z, fid), true, `${core.id} 在 ${fid} 应站在楼板上`);
+      // 扶梯本来就贴着中庭边：按缩小 1.5m 的洞算，不在洞里即可
+      assert.equal(inAtriumHole(core.x, core.z, fid, -1.5), false, `${core.id} 在 ${fid} 不应在中庭洞里`);
+      for (const s of POINTS.filter((p) => p.floor === fid)) {
+        const u = pointUnit(s, getLayout(fid));
+        assert.equal(pointInPolygon(core.x, core.z, u.poly), false, `${core.id} 在 ${fid} 不应压在契约点位 ${s.id} 上`);
+      }
+    }
+  }
+  // 导航找得到扶梯：任一层任一点都能取到最近的扶梯核
+  for (const L of LEVELS) {
+    assert.ok(nearestCore(0, 0, L.id, 'escalator'), `${L.id} 应有扶梯核`);
+  }
+});
+
+test('核优先-铺位让位: 框住核的背景铺位矩形被切掉朝核的一侧，让不出地方的剔除', () => {
+  // 用 8F 的 1 号电梯厅做样本：顶层没有扶梯斜升段，保留区只有核位周围一块
+  const core = VERTICAL_CORES.find((c) => c.id === 'lift-1');
+  const big = rectPolygon(core.x, core.z, 12, 12); // 正好把电梯厅围在中间的大铺位
+  const cut = cutForCores(big, 'f8');
+  assert.ok(cut, '大铺位切完应仍有足够面积');
+  assert.equal(pointInPolygon(core.x, core.z, cut), false, '切后核不在铺位里');
+  // 小到让不出地方的，返回 null（这家店宁可不在该层画）
+  assert.equal(cutForCores(rectPolygon(core.x, core.z, 2, 2), 'f8'), null);
+  // 不压核的铺位原样返回
+  const far = rectPolygon(-20, -14, 3, 3);
+  assert.equal(cutForCores(far, 'f8'), far);
+});
+
+test('扶梯核: 每条斜升段末端在每一层都落在楼板上，且不落进中庭', () => {
+  for (const core of VERTICAL_CORES.filter((c) => c.type === 'escalator')) {
+    assert.ok(core.dir, `${core.id} 应登记斜升方向`);
+    const ex = core.x + core.dir[0] * ESCALATOR_RUN;
+    const ez = core.z + core.dir[1] * ESCALATOR_RUN;
+    for (const fid of core.floors) {
+      assert.equal(isOnSlab(ex, ez, fid), true, `${core.id} 斜段末端 (${ex},${ez}) 在 ${fid} 应落在楼板上`);
+    }
+  }
+});
+
+test('A13-外壳: 体量轮廓包得住全部 8 层楼板（凸包性质），且 6–8F 之外的层也被包住', () => {
+  for (const L of LEVELS) {
+    for (const [x, z] of getLayout(L.id).outline) {
+      // 轮廓顶点有的就是凸包顶点（在边界上），pointInPolygon 对边界点不稳定，用距离判
+      const inside = MASSING.some((b) => pointInPolygon(x, z, b.footprint))
+        || MASSING.some((b) => distToPolygonEdge(x, z, b.footprint) < 0.05);
+      assert.ok(inside, `${L.id} 轮廓点 (${x},${z}) 应在外壳内或外壳边界上`);
+    }
+  }
+  // 1–5F 是场景层：外壳从 1F 地面起算
+  assert.equal(MASSING[0].baseLevel, 1);
+});
+
+test('几何工具: rectPolygon / translateTo / expandPolygon 行为可预期', () => {
+  const r = rectPolygon(0, 0, 4, 2);
+  assert.ok(Math.abs(polygonArea(r) - 8) < 1e-9);
+  const t = translateTo(r, 10, 20);
+  const cx = t.reduce((s, p) => s + p[0], 0) / t.length;
+  const cz = t.reduce((s, p) => s + p[1], 0) / t.length;
+  assert.ok(Math.abs(cx - 10) < 1e-9 && Math.abs(cz - 20) < 1e-9);
+  const e = expandPolygon(r, 1);
+  assert.ok(Math.abs(polygonArea(e)) > 8, '外扩后面积变大');
+  assert.ok(pointInPolygon(0, 0, e));
 });

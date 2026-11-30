@@ -1,28 +1,21 @@
 import * as THREE from 'three';
+import { MASSING, LEVELS, FLOOR_H, ENTRANCES } from './building.js';
+import { createSignTexture } from './texturePipeline.js';
 
-// 建筑外壳（C-01 / D011 §1）。
+// 建筑外壳（C-01 / D011 §1 → #102 指令①② / D014 §3）。
 //
-// 问题：内部只建 6–8F，外部看就是「三层楼板悬空」——A11 明确判不通过。
-// 做法：套一个整栋楼的外壳，**朝相机的那两面剖开**，观众从切口看进内部。
+// 旧做法（D013）：一个 56×52 的盒子只砌两面墙、屋顶盖一半，等于把娃娃屋永远剖开。
+// 队长现场看过后否掉：「从外观把它封闭了，进去看不就行了吗」。
+// 现在：按 building.MASSING 的每个体块建**四面闭合 + 全顶**的外壳，在入口处开门洞；
+// 剖切不再是默认，降为 setCutaway 开关（用两个裁剪平面切掉朝相机的 +x/+z 两面，效果同 D013）。
 //
-// 为什么是「两面」不是「一面」：相机初始位在 (+x, +z) 一带，45° 斜看。
-// 只切一面的话，另一面墙会横在画面前景挡住整个内部（实测过），
-// 切两面等于剖开一个娃娃屋，这是 D011「单面剖切」要达到的效果。
-//
-// 外墙不直接贴 official/building-1~6 的实拍照片：那六张是 780×520 的透视实景照，
-// 贴到 34×40 米的立面上会糊成一片，而且把第三方摄影作品当交付贴图也不合规
-// （《真实性声明》第三条口径）。这里只取它们的立面配色与分带规律，程序化画出幕墙，
-// 六张照片继续作为外观依据留在素材包里。
+// 外墙不贴 official/building-1~6 的实拍照片：那六张是 780×520 的透视实景照，
+// 贴到几十米宽的立面上会糊成一片，而且第三方摄影作品不能进交付贴图（《真实性声明》第三条）。
+// 这里只取它们的立面配色与分带规律，程序化画出幕墙；六张照片继续作为外观依据留在素材包里。
 
-const FLOOR_H = 4;          // 与 mockData.FLOORS 的间距一致（y = 0 / 4 / 8）
-const BOTTOM_LEVEL = 1;     // 1F 地面
-const TOP_LEVEL = 9;        // 9F 顶
-// 外壳高度只到 8F 楼板上方 4m（y=12）：再高会让中庭洞里看到外墙内侧的幕墙横条纹，
-// 读起来像「洞里有百叶」，而不是「透过中庭看到下层」。
-const BASE_Y = -5 * FLOOR_H; // f6 的 y=0 对应 6F 地面，往下推 5 层到 1F 地面
-// 外扩到能包住 floorPlan 的楼板（约 47×43）+ 两侧走廊。
-const OUTER_W = 56;
-const OUTER_D = 52;
+const WALL_T = 0.3;       // 墙厚
+const PARAPET_H = 1.2;    // 女儿墙高
+const DOOR_DEPTH = 0.6;  // 门洞处墙体厚度（比普通墙厚一点，门框才有立体感）
 
 // 立面纹理：一层楼一个循环（窗带 + 石材带）。repeat 按实际层数铺。
 // 刻意画得「粗」：远处看时密集竖线会糊成格栅噪点，反而比不画难看得多。
@@ -58,85 +51,217 @@ function createFacadeTexture() {
   return tex;
 }
 
-// 每面墙单独 clone 纹理：两面墙尺寸不同，共用一个 repeat 会有一面被拉扁。
-function facadeFor(width, levels) {
+// 每段墙单独 clone 纹理：各段尺寸不同，共用一个 repeat 会有一段被拉扁。
+function facadeMaterial(width, height) {
   const tex = createFacadeTexture();
-  tex.repeat.set(Math.max(1, Math.round(width / 6)), levels);
+  tex.repeat.set(Math.max(1, Math.round(width / 6)), Math.max(1, height / FLOOR_H));
   return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.05 });
+}
+
+/**
+ * 一面墙：从 a 到 b（地面轮廓上的一条边），高 height，底在 y0。
+ * 若 door 落在这条边上，墙被分成 左段 / 右段 / 门楣 三块，给门洞留出开口。
+ * 返回 { meshes, materials }。
+ */
+function buildWall(a, b, y0, height, door, mats) {
+  const group = new THREE.Group();
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+  const rotY = Math.atan2(-dz, dx); // BoxGeometry 的局部 x 轴转到 a→b 方向
+  const cy = y0 + height / 2;
+
+  // 沿边放一段：从 s 到 e（沿边距离）
+  const piece = (s, e, top, bottom, thick, depthOffset = 0) => {
+    const L = e - s;
+    if (L < 0.05 || top - bottom < 0.05) return null;
+    const h = top - bottom;
+    const mat = facadeMaterial(L, h);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(L, h, thick), mat);
+    const mx = a[0] + ux * (s + L / 2);
+    const mz = a[1] + uz * (s + L / 2);
+    mesh.position.set(mx, bottom + h / 2, mz);
+    mesh.rotation.y = rotY;
+    mesh.userData = { kind: 'wall' };
+    group.add(mesh);
+    mats.push(mat);
+    return mesh;
+  };
+
+  if (!door) {
+    piece(0, len, y0 + height, y0, WALL_T);
+    return group;
+  }
+
+  // 门洞：在边上的投影位置 t，宽 door.width，从地面到 door.height
+  const t = Math.max(0, Math.min(len, door.t));
+  const ds = t - door.width / 2;
+  const de = t + door.width / 2;
+  piece(0, ds, y0 + height, y0, WALL_T);
+  piece(de, len, y0 + height, y0, WALL_T);
+  piece(ds, de, y0 + height, y0 + door.height, DOOR_DEPTH); // 门楣
+  return group;
 }
 
 export function createShell(scene) {
   const group = new THREE.Group();
   group.userData = { kind: 'shell' };
+  const mats = [];           // 所有外壳材质：剖切时统一挂裁剪平面
+  const clipMats = [];       // 走剖切的材质（玻璃门除外：门洞本来就透）
+  const entranceMeshes = [];
+  const parapets = [];
+  const roofs = [];
 
-  const totalH = 12 - BASE_Y; // 只到 8F 楼板上方 4m（y=12），不建满 9 层
-  const centerY = BASE_Y + totalH / 2;
-  const levels = totalH / FLOOR_H;
+  const baseY = LEVELS[0].y;                                  // 1F 地面
+  const topY = LEVELS[LEVELS.length - 1].y + FLOOR_H;           // 8F 之上一个层高 = 屋顶面
+  const wallH = topY - baseY;
 
-  const plainMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c6, roughness: 0.92 });
+  for (const block of MASSING) {
+    const poly = block.footprint;
+    const n = poly.length;
 
-  // 保留的两面外墙（-x 与 -z）：观众从 +x/+z 的切口看进去
-  const west = new THREE.Mesh(new THREE.PlaneGeometry(OUTER_D, totalH), facadeFor(OUTER_D, levels));
-  west.position.set(-OUTER_W / 2, centerY, 0);
-  west.rotation.y = Math.PI / 2;
-  group.add(west);
+    // —— 四面墙：每条边一面；离入口最近的那条边开门洞 ——
+    const doors = ENTRANCES;
+    let wallGroup = new THREE.Group();    let best = { dist: Infinity, edge: -1, entrance: null, t: 0 };
+    for (let i = 0; i < n; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % n];
+      for (const e of doors) {
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const len2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((e.x - a[0]) * dx + (e.z - a[1]) * dz) / len2));
+        const px = a[0] + dx * t;
+        const pz = a[1] + dz * t;
+        const dist = Math.hypot(e.x - px, e.z - pz);
+        if (dist < best.dist) best = { dist, edge: i, entrance: e, t: t * Math.sqrt(len2), px, pz };
+      }
+    }
 
-  const north = new THREE.Mesh(new THREE.PlaneGeometry(OUTER_W, totalH), facadeFor(OUTER_W, levels));
-  north.position.set(0, centerY, -OUTER_D / 2);
-  group.add(north);
+    for (let i = 0; i < n; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % n];
+      const door = best.edge === i
+        ? { t: best.t, width: best.entrance.width, height: best.entrance.height }
+        : null;
+      wallGroup.add(buildWall(a, b, baseY, wallH, door, mats));
+    }
+    group.add(wallGroup);
 
-  // 屋顶：只盖后半（-z 侧）。
-  // 铺满的话，相机从上方斜看时整片屋顶把内部挡死——试过，画面就是一块板。
-  // 留一半敞开，等于把娃娃屋从斜上方剖开，同时仍有「有顶」的建筑感。
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(OUTER_W, 0.6, OUTER_D / 2), plainMat);
-  roof.position.set(0, BASE_Y + totalH, -OUTER_D / 4);
-  group.add(roof);
+    // —— 屋顶：整块盖住平面轮廓 ——
+    const roofShape = new THREE.Shape();
+    poly.forEach(([x, z], i) => (i === 0 ? roofShape.moveTo(x, z) : roofShape.lineTo(x, z)));
+    roofShape.closePath();
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c6, roughness: 0.92, side: THREE.DoubleSide });
+    const roof = new THREE.Mesh(new THREE.ShapeGeometry(roofShape), roofMat);
+    roof.rotation.x = Math.PI / 2;
+    roof.position.y = topY;
+    roof.userData = { kind: 'roof' };
+    mats.push(roofMat);
+    clipMats.push(roofMat);
+    roofs.push(roof);
+    group.add(roof);
 
-  // 屋顶女儿墙：一圈薄板，从斜上方看给建筑一个收边（缺了会像纸片）
-  const parapetMat = new THREE.MeshStandardMaterial({ color: 0xe4ded2, roughness: 0.9, side: THREE.DoubleSide });
-  const parapetH = 1.2;
-  for (const [w, d, x, z] of [
-    [OUTER_W, 0.3, 0, -OUTER_D / 2],
-    [0.3, OUTER_D, -OUTER_W / 2, 0],
-    [OUTER_W, 0.3, 0, OUTER_D / 2],
-    [0.3, OUTER_D, OUTER_W / 2, 0],
-  ]) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(w, parapetH, d), parapetMat);
-    p.position.set(x, BASE_Y + totalH + parapetH / 2, z);
-    p.userData.kind = 'parapet';
-    group.add(p);
-  }
+    // 屋顶女儿墙：一圈薄板，从斜上方看给建筑一个收边（缺了会像纸片）
+    const parapetMat = new THREE.MeshStandardMaterial({ color: 0xe4ded2, roughness: 0.9, side: THREE.DoubleSide });
+    mats.push(parapetMat);
+    clipMats.push(parapetMat);
+    for (let i = 0; i < n; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % n];
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(len, PARAPET_H, 0.3), parapetMat);
+      p.position.set((a[0] + b[0]) / 2, topY + PARAPET_H / 2, (a[1] + b[1]) / 2);
+      p.rotation.y = Math.atan2(-dz, dx);
+      p.userData = { kind: 'parapet' };
+      parapets.push(p);
+      group.add(p);
+    }
 
-  // 走廊封边：外壳内壁和楼板外侧之间有 3m 走廊，补两条与外墙齐平的封边，
-  // 否则从切口看进去，楼层边缘是空的，楼板像浮在壳里。
-  // 剖切的 +x/+z 两面**不加**——楼板本身是 Box，端面就在那儿；
-  // 再加一条 34m 长的横条会从切口伸出来，看起来像笼子（试过，很丑）。
-  const edgeMat = new THREE.MeshStandardMaterial({ color: 0xb8b0a2, roughness: 0.95 });
-  for (let i = BOTTOM_LEVEL; i <= TOP_LEVEL + 1; i++) {
-    const y = BASE_Y + (i - BOTTOM_LEVEL) * FLOOR_H - 0.175;
-    for (const [bw, bd, bx, bz] of [
-      [OUTER_W - 0.2, 0.28, 0, -OUTER_D / 2 + 0.14],
-      [0.28, OUTER_D - 0.2, -OUTER_W / 2 + 0.14, 0],
-    ]) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.35, bd), edgeMat);
-      strip.position.set(bx, y, bz);
-      group.add(strip);
+    // —— 入口：门洞里的玻璃门 + 雨棚 + 「入口」招牌 ——
+    if (best.entrance) {
+      const e = best.entrance;
+      // 门的朝外法线：由边向量右转得到（轮廓顺时针时指向外侧）
+      const a = poly[best.edge];
+      const b = poly[(best.edge + 1) % n];
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      let nx = dz / len;
+      let nz = -dx / len;
+      // 外侧 = 远离体块中心的那一侧
+      const cx = poly.reduce((s, p) => s + p[0], 0) / n;
+      const cz = poly.reduce((s, p) => s + p[1], 0) / n;
+      if (nx * (best.px - cx) + nz * (best.pz - cz) < 0) { nx = -nx; nz = -nz; }
+
+      const doorMat = new THREE.MeshStandardMaterial({
+        color: 0x9fc4d8, transparent: true, opacity: 0.35, roughness: 0.15, metalness: 0.2,
+      });
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(e.width, e.height), doorMat);
+      door.position.set(best.px, baseY + e.height / 2, best.pz);
+      door.rotation.y = Math.atan2(nx, nz);
+      door.userData = { kind: 'entrance', entranceId: e.id };
+      entranceMeshes.push(door);
+      group.add(door);
+
+      // 雨棚：从门洞往外伸 3m 的一块薄板
+      const canopyMat = new THREE.MeshStandardMaterial({ color: 0xe4ded2, roughness: 0.9 });
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(e.width + 2, 0.25, 3), canopyMat);
+      canopy.position.set(best.px + nx * 1.5, baseY + e.height + 0.6, best.pz + nz * 1.5);
+      canopy.rotation.y = Math.atan2(nx, nz);
+      canopy.userData = { kind: 'entrance-canopy' };
+      mats.push(canopyMat);
+      group.add(canopy);
+
+      // 「主入口」招牌：挂在门楣外侧
+      const signTex = createSignTexture({ name: e.label, category: '', _floorLabel: '' });
+      const signMat = new THREE.MeshStandardMaterial({
+        map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.6,
+      });
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.2), signMat);
+      sign.position.set(best.px + nx * 0.35, baseY + e.height + 1.9, best.pz + nz * 0.35);
+      sign.rotation.y = Math.atan2(nx, nz);
+      sign.userData = { kind: 'entrance', entranceId: e.id };
+      entranceMeshes.push(sign);
+      mats.push(signMat);
+      group.add(sign);
     }
   }
 
   scene.add(group);
 
+  // —— 剖切：两个裁剪平面，切掉体块中心 +x / +z 两侧，朝向初始机位的两面墙就没了 ——
+  // 只挂在外壳材质上，楼板和铺位不受影响（D013 的娃娃屋效果）。
+  const all = MASSING.flatMap((b) => b.footprint);
+  const ccx = all.reduce((s, p) => s + p[0], 0) / all.length;
+  const ccz = all.reduce((s, p) => s + p[1], 0) / all.length;
+  const planes = [
+    new THREE.Plane(new THREE.Vector3(-1, 0, 0), ccx),
+    new THREE.Plane(new THREE.Vector3(0, 0, -1), ccz),
+  ];
+
+  function setCutaway(on) {
+    for (const m of mats) {
+      m.clippingPlanes = on ? planes : [];
+      m.needsUpdate = true; // 挂/摘裁剪平面都要重编译着色器
+    }
+  }
+
   return {
     group,
     setVisible(v) { group.visible = v; },
-    // 切单层时把屋顶收起来：相机在中庭上方俯视，屋顶正好横在视线上，
-    // 不收的话整层都被那块板挡住。
-    setRoofVisible(v) { roof.visible = v; },
-    // 降级用：只留墙，去掉女儿墙与封边（远景细节）
+    entranceMeshes,
+    // 切单层时把屋顶收起来：相机在楼层上方俯视，屋顶正好横在视线上。
+    setRoofVisible(v) { for (const r of roofs) r.visible = v; },
+    // 剖切开关（D013 的娃娃屋效果），默认关闭。需 renderer.localClippingEnabled = true。
+    setCutaway,
+    // 降级用：只留墙，去掉女儿墙（远景细节）
     setDetailLevel(level) {
-      group.traverse((o) => {
-        if (o.userData.kind === 'parapet') o.visible = level < 2;
-      });
+      for (const p of parapets) p.visible = level < 2;
     },
   };
 }

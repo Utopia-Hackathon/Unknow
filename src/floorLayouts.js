@@ -10,9 +10,15 @@
 // 字段：
 //   outline   外轮廓多边形 [[x,z],...]，顺时针
 //   atrium    中庭开口（多边形或 {cx,cz,rx,rz} 椭圆）
-//   verticals 垂直交通 [{type:'escalator'|'elevator'|'ramp'|'stairs', x, z, label?}]
+//   islands   中庭里的可站板块（如 1F 中央岛台），可缺省
+//   verticals 垂直交通 [{type:'escalator'|'elevator'|'ramp'|'stairs', x, z, label?}]（判读原始记录；
+//              运行时跨层用的是 building.js 的 VERTICAL_CORES）
 //   shops     铺位 [{name, unit?, x, z, w, d, face:'n'|'s'|'e'|'w'}]，w/d 是示意尺寸
+//   zones     非商业区域 [{type:'parking', polygon}]，如 3F/4F 同层停车楼，可缺省
 //   note      判读备注（哪些看不清、哪些存疑）
+//
+// **这些是判读坐标，不是世界坐标**：运行时经 building.js 的 REGISTRATION 平移到契约坐标系
+// （中庭轴线 (6,-4)）。精度为拓扑级（斜拍导览牌），逐层正交图到位后按比例尺校正（#106）。
 
 export const FLOOR_LAYOUTS = {
   // ── 1F 入口层（#102：入口在这里）────────────────────────────────
@@ -30,6 +36,11 @@ export const FLOOR_LAYOUTS = {
     ],
     // 中央大中庭，岛台（Rolex/Tory Burch/SKII/迪奥）在中庭内
     atrium: { cx: 0, cz: -2, rx: 9, rz: 7 },
+    // 中央岛台：正交图确认 Rolex / Tory Burch / SKII / 迪奥 / B&C 在中庭里的岛上，不在外圈。
+    // 没有这块板，这些店只能悬在中庭洞上方（evidence: ortho，PR #110）。
+    islands: [
+      { name: '中央岛台', evidence: 'ortho', polygon: [[-6, -8], [4, -8], [4.5, 5.5], [-6, 5.5]] },
+    ],
     verticals: [
       { type: 'ramp', x: -18, z: -13, label: '坡道' },
       { type: 'ramp', x: -17, z: -5, label: '坡道' },
@@ -167,8 +178,6 @@ export const FLOOR_LAYOUTS = {
       { type: 'ramp', x: -8, z: 4, label: '坡道' },
     ],
     shops: [
-      // 左侧：停车场（不是店铺，但占位要真实）
-      { name: 'L3 同层停车场', x: -14, z: 3, w: 9, d: 10, face: 'e' },
       { name: 'PINKROSE', x: -13, z: -7, w: 3.5, d: 2.5, face: 's' },
       { name: 'GELATO PIQUE', x: -5, z: -8, w: 4, d: 2.5, face: 's' },
       { name: 'GGCC', x: 4, z: -8, w: 3.5, d: 2.5, face: 's' },
@@ -201,6 +210,10 @@ export const FLOOR_LAYOUTS = {
       { name: '番茄口袋', x: -4, z: 9, w: 3, d: 2, face: 'n' },
       { name: 'DESIGNICE', x: 6, z: 10, w: 3, d: 2, face: 'n' },
     ],
+    // 停车楼是「区域」不是铺位：只铺灰面 + 车位线，不做体块、不挂招牌
+    zones: [
+      { type: 'parking', name: 'L3 同层停车场', polygon: [[-18.5, -2], [-9.5, -2], [-9.5, 8], [-18.5, 8]], evidence: 'guide' },
+    ],
     note: '左侧整块是 L3 同层停车楼（带寻车屏），不是商业铺位；入口/动线与停车区要分开。',
   },
 
@@ -229,7 +242,6 @@ export const FLOOR_LAYOUTS = {
       { type: 'ramp', x: -4, z: 8, label: '坡道 01' },
     ],
     shops: [
-      { name: 'L4 同层停车场', x: -14, z: 3, w: 9, d: 10, face: 'e' },
       { name: '头号玩家', x: -18, z: -6, w: 3.5, d: 2.5, face: 'e' },
       { name: '西西弗', x: -12, z: -7, w: 4, d: 2.5, face: 's' },
       { name: '中国李宁', x: -1, z: -7, w: 3.5, d: 2.5, face: 's' },
@@ -255,6 +267,9 @@ export const FLOOR_LAYOUTS = {
       { name: 'ONLY', x: 5, z: 9, w: 3, d: 2, face: 'n', unit: 'L417' },
       { name: 'BOSIDENC', x: 3, z: 10, w: 3.5, d: 2, face: 'n' },
       { name: 'Teenie weenie 生活', x: 9, z: 9, w: 3.5, d: 2, face: 'n' },
+    ],
+    zones: [
+      { type: 'parking', name: 'L4 同层停车场', polygon: [[-18.5, -2], [-9.5, -2], [-9.5, 8], [-18.5, 8]], evidence: 'guide' },
     ],
     note: '左侧整块是 L4 同层停车楼 + 4 处坡道（01-04）；商业区在右侧。',
   },

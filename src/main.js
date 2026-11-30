@@ -8,23 +8,27 @@ import { searchStores } from './search.js';
 import { createGuide } from './guide.js';
 import { createDashboard } from './dashboard.js';
 import { createPerfMonitor, pixelRatioFor } from './perf.js';
-import { createShopUnit } from './storefront.js';
 import { loadStorefront } from './texturePipeline.js';
 import { isDryRun } from './textureManifest.js';
 import { createShell } from './shell.js';
-import { BACKDROP, isOnSlab, ringSlots, makeSlotAt } from './floorPlan.js';
-import { buildVerticals } from './backgroundShops.js';
+import { buildFloorShops } from './backdropShops.js';
+import { buildLevelVerticals } from './verticals.js';
+import { isOnSlab, getLayout, registerPoints } from './floorPlan.js';
+import { LEVELS, SELECTABLE_LEVELS, ENTRANCES, DATUM } from './building.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(pixelRatioFor(0));
+// 外壳剖切（shell.setCutaway）靠材质级裁剪平面，必须打开这个开关
+renderer.localClippingEnabled = true;
 
 const scene = buildScene();
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
-// 总览默认机位：楼层按导览牌改成 47×43 的环形板、外壳 56×52 之后要退到 ~64m，
-// 原来的 (20,18,24) 连一层楼都框不下。
-// 抬高俯角：店铺一律面朝中庭，机位太低就只看见一圈后背。
-const VIEW_HOME = { x: 30, y: 46, z: 40, tx: 0, ty: -2, tz: 0 };
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 800);
+// 两个预设机位：
+//   外观（默认）：整栋楼闭合，从东南上方看，主入口所在的南面朝向镜头
+//   剖切：D013 的娃娃屋角度，从 +x/+z 斜看进 6–8F
+const VIEW_HOME = { x: 62, y: 24, z: 78, tx: 2, ty: -6, tz: 2 };
+const VIEW_CUTAWAY = { x: 38, y: 30, z: 46, tx: 4, ty: -6, tz: -2 };
 camera.position.set(VIEW_HOME.x, VIEW_HOME.y, VIEW_HOME.z);
 
 const orbit = new OrbitControls(camera, renderer.domElement);
@@ -42,12 +46,12 @@ const ui = {
   viewBtn: document.getElementById('view-btn'),
   stepBtn: document.getElementById('step-btn'),
   nextBtn: document.getElementById('next-btn'),
+  cutBtn: document.getElementById('cut-btn'),
+  entranceBtn: document.getElementById('entrance-btn'),
   dataBadge: document.getElementById('data-badge'),
 };
 
-let floors = [];
 let stores = [];
-let dataSource = 'mock'; // 'mock' 占位 / 'file' B 的实测数据
 let floorView;
 let shell;
 let guide;
@@ -55,6 +59,8 @@ let storeMeshes = new Map();
 let viewMode = 'orbit';
 let stepMode = false;
 let startStoreId = null;
+let cutaway = false;        // 剖切开关，默认关（D014 §3：主演示走封闭外观 + 入口进入）
+let startFromEntrance = false; // 「从入口出发」一次性开关（#101）
 const keys = new Set();
 
 // 帧率监控（Issue #19 / E-03）。默认不显示 HUD，答辩画面里不能出现调试面板；
@@ -95,130 +101,48 @@ function setMessage(text, kind = 'info') {
   ui.panel.innerHTML = text;
 }
 
-// 铺位生成（D008 + 导览牌结构）。
-//
-// 真实商场的铺位是沿走廊切出来的：面宽随楼层轮廓变化、临街面常常是斜的、
-// 进深各不相同。所以不用统一方盒子，而是用 floorPlan.ringSlots() 沿外轮廓
-// 切出 26 块铺位，核心点位吸附到最近的槽位，背景铺位吃剩下的。
-const SLOT_COUNT = 26;
-const SLOT_DEPTH = 5.5;
-const MAX_BACKDROP = 12; // D011 §3 上限
-const BACKDROP_COLORS = [0x3f4757, 0x464e5f, 0x3a4251, 0x4a5263, 0x424a5a];
+function disposeGroup(group) {
+  if (!group) return;
+  group.traverse((o) => {
+    if (o.isMesh) {
+      o.geometry?.dispose();
+      if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+      else o.material?.dispose();
+    }
+  });
+  group.clear();
+}
 
 function clearShops() {
-  for (const entry of storeMeshes.values()) {
-    entry.group.parent?.remove(entry.group);
-    entry.group.traverse((o) => {
-      if (o.isMesh) {
-        o.geometry?.dispose();
-        if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
-        else o.material?.dispose();
-      }
-    });
+  for (const level of LEVELS) {
+    // 共享材质会被多个 mesh 重复 dispose，three 对已释放材质是幂等的，无副作用
+    disposeGroup(floorView?.getGroup(level.id));
+    disposeGroup(floorView?.getBackdropGroup(level.id));
   }
   storeMeshes = new Map();
 }
 
+// 铺一层：契约点位 + 背景铺位 + 停车区 + 本层垂直交通（backdropShops / verticals）。
 function buildShops() {
   clearShops();
-  const coreNames = stores.map((s) => s.name);
+  const report = [];
 
-  for (const f of floors) {
-    const top = floorView.getFloorTop(f.id);
-    const group = floorView.getGroup(f.id);
-    const slots = ringSlots(SLOT_COUNT, SLOT_DEPTH);
-    const taken = new Set();
-
-    // 1) 核心点位
-    // 占位数据（mock）才吸附到槽位——那些坐标本来就是示意值。
-    // B 交的实测数据（file）是权威：**绝不改写 x/z/entrance**，
-    // 反过来让铺位几何去迁就实测坐标（makeSlotAt）。
-    const snapToSlots = dataSource === 'mock';
-    for (const s of stores.filter((x) => x.floor === f.id)) {
-      let slot;
-      if (snapToSlots) {
-        let bestIdx = -1;
-        let bestD = Infinity;
-        slots.forEach((candidate, i) => {
-          if (taken.has(i)) return;
-          const d = Math.hypot(candidate.cx - s.x, candidate.cz - s.z);
-          if (d < bestD) { bestD = d; bestIdx = i; }
-        });
-        if (bestIdx < 0) continue;
-        taken.add(bestIdx);
-        slot = slots[bestIdx];
-        s.x = slot.cx;
-        s.z = slot.cz;
-        s.entrance = { x: slot.face.x, z: slot.face.z };
-      } else {
-        // 实测坐标必须落在楼板上、且不在中庭洞里；否则宁可跳过，也不补一个假坐标
-        if (!isOnSlab(s.x, s.z, 0.4)) {
-          console.warn(`[stores] ${s.id}「${s.name}」(${s.x}, ${s.z}) 落在楼板外或中庭洞里，已跳过，请现场复核`);
-          continue;
-        }
-        let refIdx = 0;
-        let refD = Infinity;
-        slots.forEach((candidate, i) => {
-          const d = Math.hypot(candidate.cx - s.x, candidate.cz - s.z);
-          if (d < refD) { refD = d; refIdx = i; }
-        });
-        taken.add(refIdx);
-        slot = makeSlotAt(s.x, s.z, slots[refIdx], SLOT_DEPTH);
-        // entrance 是实测门口坐标，保持原样；只提醒和几何正面差太远的情况
-        const faceGap = Math.hypot(s.entrance.x - slot.face.x, s.entrance.z - slot.face.z);
-        if (faceGap > 4) {
-          console.warn(`[stores] ${s.id}「${s.name}」entrance 距门脸 ${faceGap.toFixed(1)}m，请核对方向`);
-        }
-      }
-
-      const unit = createShopUnit({
-        storeId: s.id, name: s.name, category: s.category,
-        floorLabel: f.name, floorId: f.id,
-        poly: slot.poly, face: slot.face, rotY: slot.rotY,
-      });
-      unit.group.position.y = top;
-      group.add(unit.group);
-      storeMeshes.set(s.id, unit);
-    }
-
-    // 2) 背景铺位：剩余槽位里均匀抽（D011 §3）
-    const names = (BACKDROP[f.id] || []).filter(
-      (n) => !coreNames.some((cn) => cn.includes(n) || n.includes(cn))
-    );
-    const free = [...slots.keys()].filter((i) => !taken.has(i));
-    const want = Math.min(names.length, MAX_BACKDROP, free.length);
-    for (let i = 0; i < want; i++) {
-      const slot = slots[free[Math.floor((i * free.length) / want)]];
-      const unit = createShopUnit({
-        name: names[i], floorLabel: f.name, floorId: f.id,
-        poly: slot.poly, face: slot.face, rotY: slot.rotY,
-        color: BACKDROP_COLORS[i % BACKDROP_COLORS.length],
-        interactive: false,
-      });
-      unit.group.position.y = top;
-      group.add(unit.group);
-    }
-
-    // 3) 空槽位填成连续墙面：真实商场的铺位界面是连着的，
-    //    隔一段空一段会像「一排展台」而不是「一圈商铺」。这些墙没有招牌、
-    //    没有店名，不算背景铺位（D011 §3 的 8–12 个上限不受影响）。
-    const usedIdx = new Set([...taken]);
-    const pickedIdx = new Set();
-    for (let i = 0; i < want; i++) pickedIdx.add(free[Math.floor((i * free.length) / want)]);
-    for (const idx of slots.keys()) {
-      if (usedIdx.has(idx) || pickedIdx.has(idx)) continue;
-      const slot = slots[idx];
-      const fill = createShopUnit({
-        name: '', floorLabel: f.name, floorId: f.id,
-        poly: slot.poly, face: slot.face, rotY: slot.rotY,
-        color: 0x333a48, interactive: false, withSign: false,
-      });
-      fill.group.position.y = top;
-      group.add(fill.group);
-    }
-
-    // 4) 垂直交通
-    buildVerticals({ floorLabel: f.name, floorTop: top, group });
+  for (const level of LEVELS) {
+    const res = buildFloorShops({
+      level,
+      points: stores,
+      pointGroup: floorView.getGroup(level.id),
+      backdropGroup: floorView.getBackdropGroup(level.id),
+      floorLabel: level.name,
+    });
+    for (const [id, unit] of res.pointUnits) storeMeshes.set(id, unit);
+    const v = buildLevelVerticals({
+      level, group: floorView.getBackdropGroup(level.id), floorLabel: level.name,
+    });
+    report.push({
+      level: level.id, points: res.pointCount, backdrop: res.backdropCount, ...v,
+      skippedInAtrium: res.skippedInAtrium, cutForCore: res.cutForCore, skippedForCore: res.skippedForCore,
+    });
   }
 
   // 贴图按 textureManifest.js 加载（单一真源）。
@@ -244,6 +168,10 @@ function buildShops() {
       }
     });
   }
+
+  // 一行汇总，便于验收时核对「每层铺了多少」；不是错误，不用 error
+  console.info('[scene] 铺位汇总', JSON.stringify(report));
+  window.__sceneReport = report;
 }
 
 function highlightFloorButton(floorId) {
@@ -252,50 +180,67 @@ function highlightFloorButton(floorId) {
     .forEach((b) => b.classList.toggle('active', b.dataset.floor === floorId));
 }
 
+function goTo(view) {
+  camera.position.set(view.x, view.y, view.z);
+  orbit.target.set(view.tx, view.ty, view.tz);
+  orbit.update();
+}
+
 // 切层时相机跟着楼层走（A01：保留水平视角、只挪高度）。
-// 原来切层只是改可见性，镜头还停在整栋楼外面，切到 8F 看到的是一块远处的小板。
 function focusFloor(floorId) {
   if (viewMode !== 'orbit') return; // 第一人称由玩家自己走，不抢镜头
   if (floorId === 'all') {
-    shell?.setRoofVisible(true);
-    camera.position.set(VIEW_HOME.x, VIEW_HOME.y, VIEW_HOME.z);
-    orbit.target.set(VIEW_HOME.tx, VIEW_HOME.ty, VIEW_HOME.tz);
-    orbit.update();
+    // 剖切时屋顶一并收起：裁剪平面切完屋顶只剩一角悬在半空
+    shell?.setRoofVisible(!cutaway);
+    goTo(cutaway ? VIEW_CUTAWAY : VIEW_HOME);
     return;
   }
   const top = floorView.getFloorTop(floorId);
   if (typeof top !== 'number') return;
-  // 到该层上方斜看。楼板 47×43，站太远招牌就只剩几个像素——
-  // 这个距离下大约能看清半个环，正好是「站在中庭边上看一层」的观感。
-  shell?.setRoofVisible(false);
-  // 距离 ~26m：能看清半圈铺位和店名，又不至于被前景一堵墙挡住。
-  // 再远一点（40m）招牌就只剩几十像素，等于白建。
   // 站在中庭南侧上方朝北看：前景是中庭洞（空的），对面一整排铺位的正面进画面。
   // 机位放到环外的话，最近的那排铺位会变成一堵墙挡住全部。
-  camera.position.set(5, top + 10, 10);
-  orbit.target.set(5, top + 1.2, -9);
+  shell?.setRoofVisible(false);
+  const [ax, az] = DATUM.atriumAxis;
+  camera.position.set(ax, top + 11, az + 13);
+  orbit.target.set(ax, top + 1.2, az - 10);
   orbit.update();
 }
 
 function renderFloorBar() {
   if (!ui.floorBar) return;
   ui.floorBar.innerHTML = '';
-  const opts = [{ id: 'all', name: '全部' }, ...floors];
+  // 只列可导览层（A13：选择器仍只列 6–8F）；1–5F 是场景层，由入口/导航/第一人称进入
+  const opts = [{ id: 'all', name: '全部' }, ...SELECTABLE_LEVELS];
   for (const f of opts) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = f.name;
     btn.dataset.floor = f.id;
     btn.addEventListener('click', () => {
-      floorView.setFloor(f.id);
+      floorView.setFloor(f.id, { showShops: cutaway });
       guide.setVisibleFloor(f.id);
       highlightFloorButton(f.id);
       focusFloor(f.id);
-      setMessage(f.id === 'all' ? '全部楼层（半透明楼板）' : `已切到 ${f.name}`);
+      setMessage(f.id === 'all'
+        ? (cutaway ? '全部楼层（剖切视图）' : '整栋楼外观：点击主入口进入，或开「剖切」看内部')
+        : `已切到 ${f.name}`);
     });
     ui.floorBar.appendChild(btn);
   }
   highlightFloorButton('all');
+}
+
+function toggleCutaway() {
+  cutaway = !cutaway;
+  shell?.setCutaway(cutaway);
+  if (ui.cutBtn) ui.cutBtn.textContent = cutaway ? '剖切：开' : '剖切：关';
+  if (floorView.getFloor() === 'all') {
+    floorView.setFloor('all', { showShops: cutaway });
+    focusFloor('all');
+    setMessage(cutaway ? '剖切视图：朝相机的两面外墙已切开，可看 6–8F 内部' : '已恢复封闭外观');
+  } else {
+    setMessage(cutaway ? '剖切已开（切回「全部」可见效果）' : '剖切已关');
+  }
 }
 
 function showResult(result) {
@@ -306,9 +251,18 @@ function showResult(result) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'result-item';
-      btn.textContent = `${s.name} · ${floors.find((f) => f.id === s.floor)?.name || s.floor}`;
+      btn.textContent = `${s.name} · ${LEVELS.find((f) => f.id === s.floor)?.name || s.floor}`;
       btn.addEventListener('click', () => {
         guide.highlightStore(s.id);
+        if (startFromEntrance) {
+          // #101：从主入口出发，穿门洞、经大堂、乘扶梯到目标店，全程连续镜头
+          startFromEntrance = false;
+          if (ui.entranceBtn) ui.entranceBtn.textContent = '从入口出发';
+          const ok = guide.fromEntrance(s.id, { stepMode });
+          if (ok) setMessage(`从主入口前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
+          startStoreId = s.id;
+          return;
+        }
         if (startStoreId && startStoreId !== s.id) {
           const ok = guide.guideTo(startStoreId, s.id, { stepMode });
           if (ok) {
@@ -343,27 +297,42 @@ function showResult(result) {
 
 function doSearch() {
   const q = ui.searchInput?.value || '';
-  showResult(searchStores(q, stores, CATALOG_NO_COORDS, floors));
+  showResult(searchStores(q, stores, CATALOG_NO_COORDS, SELECTABLE_LEVELS));
 }
 
 function setViewMode(mode) {
   viewMode = mode;
   if (mode === 'firstPerson') {
     orbit.enabled = false;
-    // 从当前所在层进入；「全部」视图时落到最底层，避免站到半空。
-    const cur = floorView.getFloor();
-    const baseId = cur === 'all' ? floors[0]?.id : cur;
-    const top = floorView.getFloorTop(baseId);
-    camera.position.set(0, (typeof top === 'number' ? top : 4) + 1.6, 8);
+    // 从当前所在层进入；「全部」视图时落到 1F 大堂（主入口里面），不站到半空。
+    let cur = floorView.getFloor();
+    if (cur === 'all') {
+      cur = 'f1';
+      floorView.setFloor(cur);
+      guide.setVisibleFloor(cur);
+      highlightFloorButton('all');
+      shell?.setRoofVisible(false);
+    }
+    const top = floorView.getFloorTop(cur);
+    const e = ENTRANCES[0];
+    let px = 0;
+    let pz = 8;
+    if (cur === e?.floor) { px = e.inside.x; pz = e.inside.z; }
+    else {
+      const a = getLayout(cur).atrium;
+      px = a.cx;
+      pz = a.cz + a.rz + 3;
+    }
+    camera.position.set(px, (typeof top === 'number' ? top : 0) + 1.6, pz);
+    // 镜头朝商场里面看：不重置朝向的话，进场第一眼是上一段动画留下的俯视近墙
+    camera.lookAt(px, (typeof top === 'number' ? top : 0) + 1.4, pz - 10);
     // 不自动 lock：一旦锁定鼠标，UI 按钮全部点不到（只能 Esc）。
     // 改为点画面才锁，保证「下一步 / 讲解模式」等按钮随时可用。
     setMessage('第一人称：<strong>点击画面</strong>锁定鼠标漫游，WASD 移动，Esc 退出', 'ok');
   } else {
     pointer.unlock();
     orbit.enabled = true;
-    camera.position.set(VIEW_HOME.x, VIEW_HOME.y, VIEW_HOME.z);
-    orbit.target.set(VIEW_HOME.tx, VIEW_HOME.ty, VIEW_HOME.tz);
-    orbit.update();
+    focusFloor(floorView.getFloor());
     setMessage('已切回总览视角');
   }
   if (ui.viewBtn) ui.viewBtn.textContent = mode === 'orbit' ? '切换到第一人称' : '切换到总览';
@@ -381,6 +350,12 @@ function bindUI() {
     setMessage(stepMode ? '讲解模式已开：路径分段暂停，点「下一步」继续' : '讲解模式已关：连续自动走');
   });
   ui.nextBtn?.addEventListener('click', () => guide.nextStep());
+  ui.cutBtn?.addEventListener('click', toggleCutaway);
+  ui.entranceBtn?.addEventListener('click', () => {
+    startFromEntrance = !startFromEntrance;
+    if (ui.entranceBtn) ui.entranceBtn.textContent = startFromEntrance ? '从入口出发 ✓（再点取消）' : '从入口出发';
+    setMessage(startFromEntrance ? '已选「从入口出发」：搜索并点选目标店，镜头从主入口连续走到该店' : '已取消从入口出发');
+  });
 
   // 用户一动手就把镜头控制权交还给他。
   // 自动漫游每帧覆盖 camera.position，不中断的话拖拽和滚轮全被盖掉——
@@ -398,7 +373,7 @@ function bindUI() {
       return;
     }
     if (floorView.getFloor() !== 'all') {
-      floorView.setFloor('all');
+      floorView.setFloor('all', { showShops: cutaway });
       guide.setVisibleFloor('all');
       highlightFloorButton('all');
       focusFloor('all');
@@ -412,7 +387,7 @@ function bindUI() {
   window.addEventListener('keyup', (e) => keys.delete(e.code));
 }
 
-// 第一人称移动：贴地、限制在楼板范围内，不穿墙、不掉出楼板。
+// 第一人称移动：贴地，限制在**当前层**的楼板范围内，不穿墙、不掉出楼板、不走进中庭。
 function updateFirstPerson(dt) {
   if (viewMode !== 'firstPerson') return;
   const speed = 6 * dt;
@@ -429,22 +404,20 @@ function updateFirstPerson(dt) {
   if (move.lengthSq() === 0) return;
   move.normalize().multiplyScalar(speed);
 
-  // 楼板现在是环形的、中间有中庭洞，不能再靠矩形 clamp ——
-  // 那样人会直接走进中庭掉下去。按 floorPlan 的真实轮廓判断，
-  // 并且分轴试探：贴着墙走的时候还能沿着墙滑动，不会一下卡死。
+  const floorId = floorView.getFloor();
+  if (floorId === 'all') return;
+  // 分轴试探：贴着墙走的时候还能沿着墙滑动，不会一下卡死。
   const nx = camera.position.x + move.x;
   const nz = camera.position.z + move.z;
-  if (isOnSlab(nx, nz, 0.9)) {
+  if (isOnSlab(nx, nz, floorId, 0.9)) {
     camera.position.x = nx;
     camera.position.z = nz;
   } else {
-    if (isOnSlab(nx, camera.position.z, 0.9)) camera.position.x = nx;
-    if (isOnSlab(camera.position.x, nz, 0.9)) camera.position.z = nz;
+    if (isOnSlab(nx, camera.position.z, floorId, 0.9)) camera.position.x = nx;
+    if (isOnSlab(camera.position.x, nz, floorId, 0.9)) camera.position.z = nz;
   }
 
-  const currentFloor = floorView.getFloor();
-  const baseId = currentFloor === 'all' ? floors[0]?.id : currentFloor;
-  const top = floorView.getFloorTop(baseId);
+  const top = floorView.getFloorTop(floorId);
   if (typeof top === 'number') camera.position.y = top + 1.6;
 }
 
@@ -455,6 +428,20 @@ let downPoint = null;
 canvas.addEventListener('pointerdown', (ev) => {
   downPoint = { x: ev.clientX, y: ev.clientY };
 });
+
+function visibleStoreGroups() {
+  // 坑 3：Raycaster 不跳过 visible=false 的对象，必须手动过滤隐藏楼层。
+  return [...storeMeshes.values()]
+    .filter(({ group }) => {
+      let o = group;
+      while (o) {
+        if (!o.visible) return false;
+        o = o.parent;
+      }
+      return true;
+    })
+    .map(({ group }) => group);
+}
 
 function onCanvasClick(ev) {
   if (downPoint && Math.hypot(ev.clientX - downPoint.x, ev.clientY - downPoint.y) > 6) return;
@@ -468,20 +455,20 @@ function onCanvasClick(ev) {
     -((ev.clientY - rect.top) / rect.height) * 2 + 1
   );
   raycaster.setFromCamera(ndc, camera);
-  // 坑 3：Raycaster 不跳过 visible=false 的对象，必须手动过滤隐藏楼层。
-  // 体块现在是一个 group（墙/招牌/光带/角标），所以要递归命中再逐级查父链，
+
+  // 入口优先：点主入口（门/招牌）→ 连续镜头进入并上到 6F（A13-4）
+  const hitEntrance = raycaster.intersectObjects(shell?.entranceMeshes || [], false)[0];
+  if (hitEntrance && hitEntrance.object.visible) {
+    const e = ENTRANCES.find((x) => x.id === hitEntrance.object.userData.entranceId);
+    if (e && guide.fromEntrance(null, { stepMode })) {
+      setMessage(`从<strong>${e.label}</strong>进入：经大堂乘扶梯到 ${SELECTABLE_LEVELS[0].name}（连续镜头）${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
+    }
+    return;
+  }
+
+  // 体块是一个 group（墙/招牌/光带/角标），所以要递归命中再逐级查父链，
   // 并且只认 mesh——否则会点到「数据待补」角标那个 Sprite。
-  const visible = [...storeMeshes.values()]
-    .filter(({ group }) => {
-      let o = group;
-      while (o) {
-        if (!o.visible) return false;
-        o = o.parent;
-      }
-      return true;
-    })
-    .map(({ group }) => group);
-  const hits = raycaster.intersectObjects(visible, true).filter((h) => h.object.isMesh);
+  const hits = raycaster.intersectObjects(visibleStoreGroups(), true).filter((h) => h.object.isMesh);
   if (!hits.length) return;
   const store = hits[0].object.userData;
   const s = stores.find((x) => x.id === store.storeId);
@@ -498,22 +485,31 @@ function onCanvasClick(ev) {
       public: '位置示意（未现场核）',
       unverified: '示意位置，待现场核实',
     };
-    setMessage(`<strong>${s.name}</strong><br/>${floors.find((f) => f.id === s.floor)?.name || ''} · ${s.category || ''}<br/><span class="dim">来源 ${s.source} · ${VERIFIED_LABEL[s.verified] || s.verified}</span>`);
+    setMessage(`<strong>${s.name}</strong><br/>${LEVELS.find((f) => f.id === s.floor)?.name || ''} · ${s.category || ''}<br/><span class="dim">来源 ${s.source} · ${VERIFIED_LABEL[s.verified] || s.verified}</span>`);
   }
 }
 
 async function init() {
   const loaded = await loadStores();
-  floors = loaded.floors;
   stores = loaded.stores;
-  dataSource = loaded.source;
-  floorView = createFloorView(floors, scene);
+
+  // 楼层来自 building.LEVELS（8 层场景层），不再用 stores.json 的 floors 建楼板；
+  // 那份只列 6–8F，是「点位层」表。点位必须落在它声明的楼层上，这里先校验。
+  const known = new Set(LEVELS.map((l) => l.id));
+  stores = stores.filter((s) => known.has(s.floor));
+  registerPoints(stores); // 伸出轮廓的点位 → 显式补板
+
+  floorView = createFloorView(LEVELS, scene);
   shell = createShell(scene);
   buildShops();
+  floorView.setFloor('all');
   guide = createGuide({
-    scene, camera, controls: orbit, stores, floors, floorView, storeMeshes,
+    scene, camera, controls: orbit, stores, floorView, storeMeshes,
     onStep: (node, i, total) => setMessage(`导览进度 ${i + 1}/${total}（讲解模式，点「下一步」继续）`),
-    onFloorChange: (id) => highlightFloorButton(id),
+    onFloorChange: (id) => {
+      // 楼层按钮只有 6–8F：进入 1–5F 时按钮全部不亮
+      highlightFloorButton(SELECTABLE_LEVELS.some((l) => l.id === id) ? id : null);
+    },
   });
   renderFloorBar();
   bindUI();
@@ -533,7 +529,6 @@ async function init() {
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
   }
-  // 动画循环由 perf 分支改成 rAF 首帧驱动（ts 传给 perf.frame），保留这个版本
   requestAnimationFrame(animate);
 
   // F02/F03 看板：先用合成事件跑通界面，D 的 world 交上来后调 dashboard.bindWorld(world) 即可
@@ -541,7 +536,7 @@ async function init() {
   document.getElementById('dash-btn')?.addEventListener('click', () => dashboard.open());
   window.__dashboard = dashboard; // 调试/联调入口：window.__dashboard.bindWorld(world)
 
-  setMessage('点击店铺查看详情；搜索店名生成导览路径', 'ok');
+  setMessage('点击<strong>主入口</strong>进入商场；或搜索店名生成导览路径', 'ok');
 }
 
 init();

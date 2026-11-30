@@ -57,43 +57,49 @@ function toneFor(category) {
 }
 
 // Canvas 文字招牌：真名 + 业态 + 楼层。没有贴图时这就是门头。
-export function createSignTexture(store) {
+// signSize 可选 [w,h]：背景铺位用小一档的画布（224 家共用默认 512×128 会撑爆显存），字号随宽度等比缩。
+export function createSignTexture(store, signSize = null) {
   const canvas = document.createElement('canvas');
-  canvas.width = SIGN_W;
-  canvas.height = SIGN_H;
+  const W = signSize ? signSize[0] : SIGN_W;
+  const H = signSize ? signSize[1] : SIGN_H;
+  const k = W / SIGN_W;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d');
   const tone = toneFor(store.category);
 
-  const grad = ctx.createLinearGradient(0, 0, SIGN_W, SIGN_H);
+  const grad = ctx.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, '#10161f');
   grad.addColorStop(1, tone);
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, SIGN_W, SIGN_H);
+  ctx.fillRect(0, 0, W, H);
 
   ctx.strokeStyle = 'rgba(255,255,255,.18)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(6, 6, SIGN_W - 12, SIGN_H - 12);
+  ctx.lineWidth = 3 * k;
+  ctx.strokeRect(6 * k, 6 * k, W - 12 * k, H - 12 * k);
 
   const name = store.name || '未命名';
   let size = 54;
   ctx.font = `700 ${size}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
-  while (ctx.measureText(name).width > SIGN_W - 60 && size > 22) {
+  while (ctx.measureText(name).width > W - 60 * k && size > 22) {
     size -= 3;
     ctx.font = `700 ${size}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
   }
+  // 画布缩小后字号也要等比缩小，否则小画布上只塞得下两三个字
+  ctx.font = ctx.font.replace(/\d+px/, `${Math.round(size * k)}px`);
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(0,0,0,.45)';
   ctx.shadowBlur = 8;
-  ctx.fillText(name, SIGN_W / 2, SIGN_H / 2 - 6);
+  ctx.fillText(name, W / 2, H / 2 - 6 * k);
   ctx.shadowBlur = 0;
 
   if (store.category || store._floorLabel) {
     const sub = [store.category, store._floorLabel].filter(Boolean).join(' · ');
-    ctx.font = '400 22px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+    ctx.font = `400 ${Math.round(22 * k)}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
     ctx.fillStyle = 'rgba(255,255,255,.72)';
-    ctx.fillText(sub, SIGN_W / 2, SIGN_H - 26);
+    ctx.fillText(sub, W / 2, H - 26 * k);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
