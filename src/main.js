@@ -142,6 +142,7 @@ function buildShops() {
     report.push({
       level: level.id, points: res.pointCount, backdrop: res.backdropCount, ...v,
       skippedInAtrium: res.skippedInAtrium, cutForCore: res.cutForCore, skippedForCore: res.skippedForCore,
+      insetForSlab: res.insetForSlab, movedForSlab: res.movedForSlab, skippedOffSlab: res.skippedOffSlab,
     });
   }
 
@@ -304,6 +305,10 @@ function setViewMode(mode) {
   viewMode = mode;
   if (mode === 'firstPerson') {
     orbit.enabled = false;
+    floorView.setCeilingVisible(true);
+    // 抬头看中庭洞时，屋顶不能收起来——收起后洞里就是夜空，「室内」立刻穿帮。
+    // 屋顶在头顶 2–3m 以上，站在楼里不挡视线。
+    shell?.setRoofVisible(true);
     // 从当前所在层进入；「全部」视图时落到 1F 大堂（主入口里面），不站到半空。
     let cur = floorView.getFloor();
     if (cur === 'all') {
@@ -332,6 +337,7 @@ function setViewMode(mode) {
   } else {
     pointer.unlock();
     orbit.enabled = true;
+    floorView.setCeilingVisible(false);
     focusFloor(floorView.getFloor());
     setMessage('已切回总览视角');
   }
@@ -535,6 +541,21 @@ async function init() {
   const dashboard = createDashboard({ root: document.getElementById('dashboard'), stores });
   document.getElementById('dash-btn')?.addEventListener('click', () => dashboard.open());
   window.__dashboard = dashboard; // 调试/联调入口：window.__dashboard.bindWorld(world)
+
+  // 取证/调试钩子（与 __sceneReport / __perf / __dashboard 同一约定）：只读引用 + 固定机位，
+  // 不参与业务逻辑。A13 的浏览器层复核（四向外观、俯视、贴墙走）靠 UI 按钮摆不出同一机位，
+  // scripts/capture-a13-views.mjs 用 setPose 复现；姿态固定，谁跑都是同一张图。
+  window.__view = {
+    scene, camera, renderer, floorView, shell, orbit,
+    setPose(p, t) {
+      camera.position.set(p[0], p[1], p[2]);
+      orbit.target.set(t[0], t[1], t[2]);
+      orbit.update();
+    },
+    getPose() {
+      return { p: camera.position.toArray(), t: orbit.target.toArray() };
+    },
+  };
 
   setMessage('点击<strong>主入口</strong>进入商场；或搜索店名生成导览路径', 'ok');
 }

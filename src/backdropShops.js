@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createShopUnit } from './shopUnit.js';
-import { getLayout, pointUnit, matchLayoutShop, slabPatchesFor, inAtriumHole, pointInPolygon, cutForCores } from './floorPlan.js';
+import { getLayout, pointUnit, matchLayoutShop, slabPatchesFor, inAtriumHole, pointInPolygon, cutForCores, fitToSlab } from './floorPlan.js';
 
 // 铺一层：契约点位 + 背景铺位 + 非商业区域（#102 / #107）。
 //
@@ -28,7 +28,7 @@ const BACKDROP_COLORS = [0x3f4757, 0x464e5f, 0x3a4251, 0x4a5263, 0x424a5a];
 export function buildFloorShops({ level, points, pointGroup, backdropGroup, floorLabel }) {
   const layout = getLayout(level.id);
   const pointUnits = new Map();
-  const result = { levelId: level.id, pointUnits, pointCount: 0, backdropCount: 0, skippedInAtrium: [], skippedForCore: [], cutForCore: [], patches: [] };
+  const result = { levelId: level.id, pointUnits, pointCount: 0, backdropCount: 0, skippedInAtrium: [], skippedForCore: [], cutForCore: [], insetForSlab: [], movedForSlab: [], skippedOffSlab: [], patches: [] };
 
   // —— 1) 契约点位 ——
   const mine = points.filter((s) => s.floor === level.id);
@@ -70,6 +70,17 @@ export function buildFloorShops({ level, points, pointGroup, backdropGroup, floo
     const cut = cutForCores(poly, level.id);
     if (cut === null) { result.skippedForCore.push(shop.name); continue; }
     if (cut !== poly) { poly = cut; result.cutForCore.push(shop.name); }
+    // 再收进楼板：判读矩形贴外墙的一排常有角伸到轮廓外，不收就是一只盒子悬在楼外。
+    // 切核之后形状仍是轴对齐矩形，按包围盒中心等比内收即可。
+    const fit = fitToSlab(poly, level.id);
+    if (fit === null) { result.skippedOffSlab.push(shop.name); continue; }
+    if (fit.scale < 1) {
+      poly = fit.poly;
+      result.insetForSlab.push(`${shop.name}×${fit.scale.toFixed(2)}`);
+    } else if (fit.shift > 0) {
+      poly = fit.poly;
+      result.movedForSlab.push(`${shop.name} ${fit.shift.toFixed(1)}m`);
+    }
     // 门脸点：切过的矩形按朝向重新求正面中点与面宽
     const xs = poly.map((p) => p[0]);
     const zs = poly.map((p) => p[1]);

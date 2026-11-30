@@ -1,0 +1,297 @@
+{
+  "what": "A13 整栋楼外观完整性 · 浏览器层取证（C 侧，不替代 A 的独立复核）",
+  "capturedAt": "2026-11-30T08:58:38.158Z",
+  "env": {
+    "renderer": "ANGLE (Intel, Mesa Intel(R) Graphics (ARL), OpenGL 4.6)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.7499.4 Safari/537.36",
+    "dpr": 1,
+    "url": "http://localhost:4173/?debug=1"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "poses": [
+    {
+      "name": "a13-1-exterior-south",
+      "p": [
+        2,
+        22,
+        74
+      ],
+      "t": [
+        2,
+        -4,
+        0
+      ],
+      "why": "主入口面（南）",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-1-exterior-east",
+      "p": [
+        76,
+        22,
+        2
+      ],
+      "t": [
+        2,
+        -4,
+        0
+      ],
+      "why": "东立面",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-1-exterior-north",
+      "p": [
+        2,
+        22,
+        -76
+      ],
+      "t": [
+        2,
+        -4,
+        0
+      ],
+      "why": "北立面",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-1-exterior-west",
+      "p": [
+        -70,
+        22,
+        2
+      ],
+      "t": [
+        2,
+        -4,
+        0
+      ],
+      "why": "西立面",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-1-exterior-ne",
+      "p": [
+        58,
+        26,
+        -58
+      ],
+      "t": [
+        2,
+        -6,
+        0
+      ],
+      "why": "东北角（斜看两面墙的接缝）",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-2-roof-top",
+      "p": [
+        2,
+        96,
+        6
+      ],
+      "t": [
+        2,
+        -4,
+        -1
+      ],
+      "why": "俯视看屋顶是否露天",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-3-inside-south-wall",
+      "p": [
+        2,
+        9.75,
+        7
+      ],
+      "t": [
+        2,
+        8.65,
+        18.4
+      ],
+      "why": "南墙与楼板交接（主入口一侧，看有没有空带）",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-3-inside-east-wall",
+      "p": [
+        19,
+        9.75,
+        -2
+      ],
+      "t": [
+        29,
+        8.65,
+        -5
+      ],
+      "why": "东墙与楼板交接",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-3-inside-north-wall",
+      "p": [
+        2,
+        9.75,
+        -11
+      ],
+      "t": [
+        2,
+        8.65,
+        -21.5
+      ],
+      "why": "北墙与楼板交接",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-3-inside-atrium",
+      "p": [
+        2,
+        9.75,
+        6
+      ],
+      "t": [
+        6,
+        8.55,
+        -4
+      ],
+      "why": "中庭边俯看（栏杆/洞口）",
+      "fps": 59.9
+    }
+  ],
+  "checks": {
+    "a13_5_noStoreCardOn1F": true,
+    "a13_5_storeIdMeshesByFloor": {
+      "f6": 4,
+      "f7": 12,
+      "f8": 24
+    },
+    "a13_5_panelBefore": "第一人称：<strong>点击画面</strong>锁定鼠标漫游，WASD 移动，Esc 退出",
+    "a13_4_finalFloor": "f8",
+    "a13_4_arrivePanel": "从主入口前往「巴奴毛肚火锅」",
+    "consoleErrors": []
+  },
+  "ride": [
+    {
+      "name": "a13-4-ride-01",
+      "ms": 988,
+      "panel": "从主入口前往「巴奴毛肚火锅」"
+    },
+    {
+      "name": "a13-4-ride-02",
+      "ms": 1974,
+      "panel": "从主入口前往「巴奴毛肚火锅」"
+    },
+    {
+      "name": "a13-4-ride-03",
+      "ms": 2950,
+      "panel": "从主入口前往「巴奴毛肚火锅」"
+    },
+    {
+      "name": "a13-4-ride-04",
+      "ms": 3947,
+      "panel": "从主入口前往「巴奴毛肚火锅」"
+    },
+    {
+      "name": "a13-4-ride-05",
+      "ms": 4930,
+      "panel": "从主入口前往「巴奴毛肚火锅」"
+    },
+    {
+      "name": "a13-4-ride-06",
+      "ms": 5949,
+      "panel": "从主入口前往「巴奴毛肚火锅」"
+    }
+  ],
+  "shots": [
+    {
+      "name": "a13-1-exterior-south",
+      "file": "docs/evidence/a13-1130/a13-1-exterior-south.png",
+      "bytes": 132200
+    },
+    {
+      "name": "a13-1-exterior-east",
+      "file": "docs/evidence/a13-1130/a13-1-exterior-east.png",
+      "bytes": 136879
+    },
+    {
+      "name": "a13-1-exterior-north",
+      "file": "docs/evidence/a13-1130/a13-1-exterior-north.png",
+      "bytes": 119301
+    },
+    {
+      "name": "a13-1-exterior-west",
+      "file": "docs/evidence/a13-1130/a13-1-exterior-west.png",
+      "bytes": 129380
+    },
+    {
+      "name": "a13-1-exterior-ne",
+      "file": "docs/evidence/a13-1130/a13-1-exterior-ne.png",
+      "bytes": 142780
+    },
+    {
+      "name": "a13-2-roof-top",
+      "file": "docs/evidence/a13-1130/a13-2-roof-top.png",
+      "bytes": 51041
+    },
+    {
+      "name": "a13-3-inside-south-wall",
+      "file": "docs/evidence/a13-1130/a13-3-inside-south-wall.png",
+      "bytes": 238983
+    },
+    {
+      "name": "a13-3-inside-east-wall",
+      "file": "docs/evidence/a13-1130/a13-3-inside-east-wall.png",
+      "bytes": 156186
+    },
+    {
+      "name": "a13-3-inside-north-wall",
+      "file": "docs/evidence/a13-1130/a13-3-inside-north-wall.png",
+      "bytes": 477596
+    },
+    {
+      "name": "a13-3-inside-atrium",
+      "file": "docs/evidence/a13-1130/a13-3-inside-atrium.png",
+      "bytes": 226534
+    },
+    {
+      "name": "a13-4-ride-01",
+      "file": "docs/evidence/a13-1130/a13-4-ride-01.png",
+      "bytes": 152185
+    },
+    {
+      "name": "a13-4-ride-02",
+      "file": "docs/evidence/a13-1130/a13-4-ride-02.png",
+      "bytes": 110061
+    },
+    {
+      "name": "a13-4-ride-03",
+      "file": "docs/evidence/a13-1130/a13-4-ride-03.png",
+      "bytes": 114815
+    },
+    {
+      "name": "a13-4-ride-04",
+      "file": "docs/evidence/a13-1130/a13-4-ride-04.png",
+      "bytes": 104049
+    },
+    {
+      "name": "a13-4-ride-05",
+      "file": "docs/evidence/a13-1130/a13-4-ride-05.png",
+      "bytes": 82123
+    },
+    {
+      "name": "a13-4-ride-06",
+      "file": "docs/evidence/a13-1130/a13-4-ride-06.png",
+      "bytes": 155076
+    },
+    {
+      "name": "a13-4-arrive",
+      "file": "docs/evidence/a13-1130/a13-4-arrive.png",
+      "bytes": 258250
+    }
+  ]
+}

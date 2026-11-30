@@ -55,15 +55,65 @@ function createFacadeTexture() {
 function facadeMaterial(width, height) {
   const tex = createFacadeTexture();
   tex.repeat.set(Math.max(1, Math.round(width / 6)), Math.max(1, height / FLOOR_H));
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.05 });
+  // DoubleSide 不是可选项：墙是「站在楼里往外看」时唯一的边界。
+  // 默认 FrontSide 时，从室内看过去命中背面 → 被剔除 → 墙变透明，抬头就是夜空，
+  // A13-1「四面墙闭合」在浏览器层会被读成「没墙」。代价只是墙的填充率翻倍，可忽略。
+  return new THREE.MeshStandardMaterial({
+    map: tex, roughness: 0.88, metalness: 0.05, side: THREE.DoubleSide,
+  });
+}
+
+// 1F 临街界面：整栋楼只有幕墙分带的话，远看就是一块米色板，读不出「这是个商场」。
+// 落地层改成深色玻璃 + 竖梃 + 底部一条暖光（柜台灯），与上部幕墙分带明确断色。
+// 只画材质，不加体量、不落具体品牌——门店真招牌在楼里，立面不做假招牌。
+function createRetailTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  // 玻璃底色
+  ctx.fillStyle = '#1b2430';
+  ctx.fillRect(0, 0, 128, 64);
+  // 玻璃背后的暖光：上暗下亮，像店内有灯
+  const g = ctx.createLinearGradient(0, 10, 0, 64);
+  g.addColorStop(0, 'rgba(120,96,58,.25)');
+  g.addColorStop(1, 'rgba(206,164,96,.55)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 10, 128, 54);
+  // 竖梃：每 32px 一根，落地到顶
+  ctx.fillStyle = 'rgba(24,28,34,.95)';
+  for (let x = 0; x < 128; x += 32) ctx.fillRect(x, 0, 3, 64);
+  // 横档：上部 1/4 一道，门头高度对得上
+  ctx.fillStyle = 'rgba(30,34,40,.9)';
+  ctx.fillRect(0, 12, 128, 3);
+  // 踢脚（石材）
+  ctx.fillStyle = '#6f6a60';
+  ctx.fillRect(0, 60, 128, 4);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function retailMaterial(width) {
+  const tex = createRetailTexture();
+  tex.repeat.set(Math.max(1, Math.round(width / 8)), 1);
+  return new THREE.MeshStandardMaterial({
+    map: tex, roughness: 0.35, metalness: 0.25,
+    emissive: 0x2a1f10, emissiveIntensity: 0.55, side: THREE.DoubleSide,
+  });
 }
 
 /**
  * 一面墙：从 a 到 b（地面轮廓上的一条边），高 height，底在 y0。
  * 若 door 落在这条边上，墙被分成 左段 / 右段 / 门楣 三块，给门洞留出开口。
+ * matFor(width, height) 决定这段墙用什么材质（落地层玻璃 / 上部幕墙）。
  * 返回 { meshes, materials }。
  */
-function buildWall(a, b, y0, height, door, mats) {
+function buildWall(a, b, y0, height, door, mats, matFor = facadeMaterial) {
   const group = new THREE.Group();
   const dx = b[0] - a[0];
   const dz = b[1] - a[1];
@@ -78,7 +128,7 @@ function buildWall(a, b, y0, height, door, mats) {
     const L = e - s;
     if (L < 0.05 || top - bottom < 0.05) return null;
     const h = top - bottom;
-    const mat = facadeMaterial(L, h);
+    const mat = matFor(L, h);
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(L, h, thick), mat);
     const mx = a[0] + ux * (s + L / 2);
     const mz = a[1] + uz * (s + L / 2);
@@ -146,7 +196,10 @@ export function createShell(scene) {
       const door = best.edge === i
         ? { t: best.t, width: best.entrance.width, height: best.entrance.height }
         : null;
-      wallGroup.add(buildWall(a, b, baseY, wallH, door, mats));
+      // 落地层与上部两段材质不同（临街玻璃 / 幕墙分带）：门洞只开在落地层。
+      // 门高 4m = 一个层高，正好落在落地段内；门楣那段高度为 0，piece() 自己会跳过。
+      wallGroup.add(buildWall(a, b, baseY, FLOOR_H, door, mats, retailMaterial));
+      wallGroup.add(buildWall(a, b, baseY + FLOOR_H, wallH - FLOOR_H, null, mats, facadeMaterial));
     }
     group.add(wallGroup);
 

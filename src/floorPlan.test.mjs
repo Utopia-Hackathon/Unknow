@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import {
   isOnSlab, inAtriumHole, pointInPolygon, polygonArea, distToPolygonEdge,
   getLayout, pointUnit, matchLayoutShop, slabPatchesFor, rectPolygon, translateTo, expandPolygon,
-  registerPoints, cutForCores,
+  registerPoints, cutForCores, fitToSlab, polyInsideFootprint, polyOnSlab,
 } from './floorPlan.js';
 import {
   LEVELS, SELECTABLE_LEVELS, REGISTRATION, toWorld, ENTRANCES, VERTICAL_CORES, nearestCore,
@@ -214,8 +214,55 @@ test('核优先-铺位让位: 框住核的背景铺位矩形被切掉朝核的�
   assert.equal(cutForCores(far, 'f8'), far);
 });
 
-test('扶梯核: 每条斜升段末端在每一层都落在楼板上，且不落进中庭', () => {
-  for (const core of VERTICAL_CORES.filter((c) => c.type === 'escalator')) {
+// —— A13-3：画出来的铺位不得悬在楼板外（穿模）——
+test('A13-3-铺位收进楼板: 切核 + 内收/内移之后，所有画出来的背景铺位九点都在楼板外沿之内', () => {
+  let drawn = 0;
+  let inset = 0;
+  let moved = 0;
+  let skipped = 0;
+  let maxShift = 0;
+  for (const L of LEVELS) {
+    const lay = getLayout(L.id);
+    for (const shop of lay.shops) {
+      const onIsland = lay.islands.some((isl) => pointInPolygon(shop.x, shop.z, isl.polygon));
+      if (inAtriumHole(shop.x, shop.z, L.id) && !onIsland) continue; // 已在 backdropShops 里跳过
+      const cut = cutForCores(shop.poly, L.id);
+      if (cut === null) continue; // 让位给垂直核，不画
+      const fit = fitToSlab(cut, L.id);
+      if (fit === null) {
+        skipped += 1;
+        continue;
+      }
+      drawn += 1;
+      if (fit.scale < 1) inset += 1;
+      if (fit.shift > 0) { moved += 1; maxShift = Math.max(maxShift, fit.shift); }
+      assert.ok(fit.scale >= 0.6, `${L.id}/${shop.name} 内收比例 ${fit.scale} 不应低于下限`);
+      assert.ok(fit.shift <= 5, `${L.id}/${shop.name} 平移 ${fit.shift}m 超出上限`);
+      assert.equal(polyInsideFootprint(fit.poly, L.id), true, `${L.id}/${shop.name} 收完仍不在楼板内`);
+    }
+  }
+  // 这两条断言是「测到真缺陷」的证据：11-30 实测 41 家伸出外沿，其中 17 家店心都在楼板外
+  assert.ok(inset > 0, `应有铺位被内收，实际 ${inset}`);
+  assert.ok(moved > 0, `应有铺位被内移（判读轮廓偏小），实际 ${moved}`);
+  assert.ok(skipped <= 6, `内收 + 内移之后只该剔极少数对不上的店，实际剔了 ${skipped}`);
+  assert.ok(drawn > 160, `可画铺位应占多数，实际 ${drawn}`);
+  assert.ok(maxShift <= 5, `单店最大内移应克制（≤5m），实际 ${maxShift}m`);
+});
+
+test('A13-3-铺位收进楼板: 内收以中心为基准，只缩尺寸不改位置', () => {
+  const lay = getLayout('f5');
+  // 5F 伸出楼板外沿最多的一家（判读把外墙一排框宽了）
+  const bad = lay.shops.find((s) => !polyInsideFootprint(s.poly, 'f5'));
+  assert.ok(bad, '5F 应有伸出外沿的判读铺位作为样本');
+  const fit = fitToSlab(bad.poly, 'f5');
+  assert.ok(fit && fit.scale < 1, `${bad.name} 应被内收`);
+  const cx0 = bad.poly.reduce((s, p) => s + p[0], 0) / bad.poly.length;
+  const cx1 = fit.poly.reduce((s, p) => s + p[0], 0) / fit.poly.length;
+  assert.ok(Math.abs(cx0 - cx1) < 1e-9, '内收以中心为基准，中心不应漂移');
+  assert.ok(polygonArea(fit.poly) < polygonArea(bad.poly), '内收后面积应变小');
+});
+
+test('扶梯核: 每条斜升段末端在每一层都落在楼板上，且不落进中庭', () => {  for (const core of VERTICAL_CORES.filter((c) => c.type === 'escalator')) {
     assert.ok(core.dir, `${core.id} 应登记斜升方向`);
     const ex = core.x + core.dir[0] * ESCALATOR_RUN;
     const ez = core.z + core.dir[1] * ESCALATOR_RUN;
