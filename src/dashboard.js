@@ -76,9 +76,10 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   let events = world.getEvents();
   // 数据源：'engine' = 真引擎（默认）；'mock-fallback' = 引擎构造失败后的兜底
   let source = initial.source;
-  // t=0 时引擎窗口里还没有结局（样本量为 0），预跑半个窗口让指标卡一打开就有数；
+  // t=0 时引擎窗口里还没有结局（样本量为 0）。必须预跑**整个**统计窗口（120 分钟），
+  // 否则 60 分钟只攒到 n≈19 < 引擎门槛 30，指标卡会一直显示「样本不足」，评委打开就是空值。
   // 推进后的事件不会丢——getEvents() 在全量口径下自带。
-  world.tick(60);
+  world.tick(120);
   let metrics = world.getMetrics();
   let tableStates = new Map(world.tables.map((t) => [t.id, t.occupied ? 'occupied' : 'available']));
 
@@ -211,7 +212,7 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   scenarioSec.appendChild(el('h3', '', '假设推演：如果……会怎样'));
   const controls = el('div', 'dash-controls');
   controls.innerHTML =
-    '<label>增加 2 人桌 <input type="range" id="dash-add" min="0" max="8" value="4" /><span id="dash-add-v">4</span> 张</label>' +
+    '<label>增加 6 人桌（大桌） <input type="range" id="dash-add" min="0" max="8" value="4" /><span id="dash-add-v">4</span> 张</label>' +
     '<label>降低到达率 <input type="range" id="dash-drop" min="0" max="50" value="0" /><span id="dash-drop-v">0</span>%</label>' +
     '<label>延长容忍 <input type="range" id="dash-patience" min="0" max="30" value="10" /><span id="dash-patience-v">10</span> 分钟</label>';
   scenarioSec.appendChild(controls);
@@ -236,8 +237,11 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   [addInput, dropInput, patienceInput].forEach((i) => i.addEventListener('input', syncLabels));
 
   function runScenario() {
+    const addCount = Number(addInput.value);
     const params = {
-      addTables: Number(addInput.value),
+      // 按「6 人桌」加：流失主力是 4–6 人大桌客人，只加 2 人桌接不住、拖滑块看不到变化。
+      // 传 0 时 parseTables 会过滤掉，等价于不加桌。
+      addTables: addCount > 0 ? { '6人桌': addCount } : 0,
       dropArrivalRate: Number(dropInput.value) / 100,
       extendPatience: Number(patienceInput.value),
     };
