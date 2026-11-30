@@ -24,14 +24,17 @@
 
 ## 品牌判读与待核
 
-- 33 张招牌清晰可辨（POP MART / LEVI'S / ECCO / HOKA / GUCCI / DIOR / BVLGARI / 利郎 / BLUE ERDOS / MO&Co. / indicia / iF REAL …）。
-- **7 张品牌待核**，slug 一律 `unknown`，序号保留：
+口径（40 张 = 31 + 5 + 3 + 1）：
+
+- **31 张清晰品牌门头**（POP MART / LEVI'S / ECCO / HOKA / GUCCI / DIOR / BVLGARI / 利郎 / BLUE ERDOS / MO&Co. / indicia / iF REAL …）。
+- **5 张品牌待核**，slug 一律 `unknown`，序号保留：
   - `f1f2-unknown-11`（中文招牌，蓝底灯箱反射）
   - `f3-unknown-00`（手写花体字，疑似珠宝）
   - `f3-unknown-05`（白色小 logo 不可辨）
   - `f4-unknown-00`（Aucotion 金…时代，字不全）
   - `f4-unknown-06`（儿童区彩色门头）
-  - `f4-atrium-02` / `f4-atrium-04` / `f4-atrium-05`（中庭俯拍，**无门头**，是建筑纹理参考不是铺位贴图）
+- **3 张中庭俯拍**（`f4-atrium-02` / `f4-atrium-04` / `f4-atrium-05`）：无门头，是建筑纹理参考，不是铺位贴图。
+- **1 张导视牌**（`f4-floor-guide-08`）：4F 导航牌 + SSYPHE 鞋店，非单一品牌门头。
 - 逐张清单见工作区 `现场照1-4F判读清单-20261130.md`（含置信度标记）。
 
 ## 与 C 的管线对接
