@@ -49,9 +49,11 @@ export const TEXTURES = {
     dryRunFile: null,
   },
   s07: {
-    // 麻布已有商家效果图，D008 §2 允许；已在库，不需要等 11-29
-    file: 'promo/azabu-izakaya-storefront.png',
-    source: 'promo 商家效果图（D008 §2 允许）',
+    // 麻布用商家效果图（D008 §2 允许）。原图 568×640 竖幅，管线按 4:3 只取竖向中段 66.6%，
+    // 会把「Azabu」整行与「麻」上半切掉（2026-11-30 实测）；故预裁 4:3 落盘，file 指新图。
+    // 现场 1000040248 构图不合格（招牌贴底、上方 60% 是墙），暂不替换，已列补拍。
+    file: 'promo/azabu-izakaya-storefront-43.webp',
+    source: 'promo 商家效果图 4:3 预裁（D008 §2 允许）',
     fallback: 'sign',
     dryRunFile: null,
   },

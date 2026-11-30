@@ -166,7 +166,7 @@
 | 3 | 炉小哥烤肉 | 8F | E27 | ✅ `storefronts/dining/luxiaoge-bbq-1/2.jpg` | 可用，现场核存续 |
 | 4 | CoCo 都可 | 8F | E27 | ✅ `storefronts/dining/coco-1/2.jpg` | 可用，现场核存续 |
 | 5 | 日日香鹅肉饭店 | 8F | 文件名标注（新浪 2018 实探） | ✅ `storefronts/floors-1-5/8f-ririxiang-goose.jpg` | ⚠️ 2018 图，**须核存续** |
-| 6 | 麻布食堂 Azabu | 7F | E26；铺位号 L708 见 `floor-guide-7f.jpg` | ✅ `promo/azabu-izakaya-storefront.png`（设计效果图） | 可用 |
+| 6 | 麻布食堂 Azabu | 7F | E26；铺位号 L708 见 `floor-guide-7f.jpg` | ✅ `promo/azabu-izakaya-storefront-43.webp`（设计效果图，4:3 预裁；原 png 为竖幅，管线裁切会断字） | 可用 |
 | 7 | 花界绽放海鲜自助 | 7F | 攻略楼层表（`public` 级） | ✅ `storefronts/dining/huajie-1/2.jpg` | 楼层待核 |
 | 8 | 吉兆鬼料理 | 7F | 文件名标注（新浪 2018 实探） | ✅ `storefronts/floors-1-5/7f-kichijo.jpg` | ⚠️ 2018 图，**须核存续** |
 | 9 | CGV 影城 | 6F | E27（6F 含影院）；`floor-guide-6f.jpg` 佐证 | ❌ 仅 `storefronts/scenes/cgv-cinema.jpg` 场景照 | 走 Canvas 文字招牌降级 |
