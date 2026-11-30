@@ -1,0 +1,528 @@
+{
+  "floor": "f1",
+  "note": "每个方块一行：name=店铺名（对着 shops/ 里的店铺图填）、photo=相对路径、kind=shop|core|corridor|void|unknown、note=备注。填完跑 node scripts/plan-svg.mjs --check 校验。",
+  "blocks": {
+    "b001": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b002": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b003": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b004": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b005": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b006": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b007": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b008": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b009": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b010": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b011": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b012": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b013": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b014": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b015": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b016": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b017": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b018": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b019": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b020": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b021": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b022": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b023": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b024": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b025": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b026": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b027": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b028": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b029": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b030": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b031": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b032": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b033": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b034": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b035": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b036": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b037": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b038": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b039": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b040": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b041": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b042": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b043": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b044": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b045": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b046": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b047": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b048": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b049": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b050": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b051": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b052": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b053": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b054": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b055": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b056": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b057": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b058": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b059": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b060": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b061": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b062": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b063": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b064": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b065": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b066": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b067": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b068": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b069": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b070": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b071": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b072": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b073": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b074": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b075": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b076": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b077": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b078": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b079": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b080": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b081": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b082": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b083": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b084": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b085": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b086": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    },
+    "b087": {
+      "name": null,
+      "photo": null,
+      "kind": "unknown",
+      "note": ""
+    }
+  }
+}
