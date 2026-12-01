@@ -1,0 +1,3 @@
+f3: coordinate unit = svg-px, uncalibrated (scale=null).
+Need one measured reference to convert to metres (e.g. atrium long side, or east-west outer wall).
+Normalised: this floor's block bbox scaled to 1000 px width, so px/m differs per floor; align floors by outer outline.
