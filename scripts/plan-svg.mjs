@@ -230,6 +230,9 @@ function writeNamesTemplate(plan, file) {
 
 function writeIndexedSvg(plan, file) {
   const { viewBox } = plan;
+  // 字号随图幅走：坐标可能是米（58.5 宽）也可能是 px（1000 宽），写死 11 会在米制下糊满全图
+  // 字号随图幅走：下限也用图幅的比例，不能写死像素值（米制图幅 58.5 宽会被 6 撑爆）
+  const fs = Math.max(viewBox.w / 220, Math.round((viewBox.w / 70) * 100) / 100);
   const parts = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${viewBox.w}" height="${viewBox.h}" viewBox="0 0 ${viewBox.w} ${viewBox.h}" font-family="sans-serif">`);
   parts.push(`<rect width="100%" height="100%" fill="#fdfdfd"/>`);
@@ -241,7 +244,7 @@ function writeIndexedSvg(plan, file) {
       parts.push(`<polygon points="${h.map(([x, y]) => `${x},${y}`).join(' ')}" fill="#fdfdfd" stroke="#334" stroke-width="0.5"/>`);
     }
     const [cx, cy] = b.centroid;
-    parts.push(`<text x="${cx}" y="${cy}" font-size="11" text-anchor="middle" fill="#111">${b.id}</text>`);
+    parts.push(`<text x="${cx}" y="${cy}" font-size="${fs}" text-anchor="middle" fill="#111">${b.id}</text>`);
   }
   parts.push('</svg>');
   writeFileSync(file, parts.join('\n'));
