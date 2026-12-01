@@ -1,6 +1,7 @@
 import { createMockWorld } from './mockWorld.js';
 import { advisor } from './advisor.js';
 import { createWorld } from './engine/index.js';
+import { DEFAULT_WINDOW_MINUTES } from './engine/metrics.js';
 import { createEngineAdapter } from './engineAdapter.js';
 import { demoConfig } from './demoScenario.js';
 import { DEMO_TABLES, DEMO_TABLE_LABELS } from './demoTables.js';
@@ -73,13 +74,16 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
 
   const initial = createDefaultWorld(stores);
   let world = initial.world;
-  let events = world.getEvents();
   // 数据源：'engine' = 真引擎（默认）；'mock-fallback' = 引擎构造失败后的兜底
   let source = initial.source;
-  // t=0 时引擎窗口里还没有结局（样本量为 0）。必须预跑**整个**统计窗口（120 分钟），
+  // t=0 时引擎窗口里还没有结局（样本量为 0）。必须预跑**整个**统计窗口，
   // 否则 60 分钟只攒到 n≈19 < 引擎门槛 30，指标卡会一直显示「样本不足」，评委打开就是空值。
-  // 推进后的事件不会丢——getEvents() 在全量口径下自带。
-  world.tick(120);
+  // 窗口长度取引擎口径（DEFAULT_WINDOW_MINUTES），看板不再另写一份 120。
+  world.tick(DEFAULT_WINDOW_MINUTES);
+  // 事件必须在**预跑之后**取（2026-11-30 浏览器实测）：t=0 时引擎里只有开局两条取号事件，
+  // 先取再推进，事件流会永远停在 2 条，而指标已是满窗口的 n=41 / 流失 22 人——
+  // 同一屏上「流失 22 人」对「2 条事件」，正是 #118 第 3 项要消灭的那种自相矛盾。
+  let events = world.getEvents();
   let metrics = world.getMetrics();
   let tableStates = new Map(world.tables.map((t) => [t.id, t.occupied ? 'occupied' : 'available']));
 
