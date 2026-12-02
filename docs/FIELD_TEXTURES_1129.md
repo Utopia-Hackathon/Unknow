@@ -70,3 +70,29 @@
 ## 六、上游素材
 
 原始 JPEG 与逐张判读见 `现场采集台账_1129.md`（8F 10 张 / 7F 14 张 / 6F 19 张 / 5F 13 张，共 56 张）。本单只取 manifest 声明的 8 个槽位，其余 48 张留作背景铺位素材，走 B1 的 `field-1129/bg/` 分支（#107）。
+
+## 七、交付贴图归一（2026-12-02，#118 第 6 项）
+
+现场落盘的 8 张是 **1200×900 原尺寸直转**，体积 43.9–147.9 KB（3.4 倍差）、影调各异；D008 §2 要求统一 **512×384 + 亮度/对比度归一 + 轻微降饱和**，否则门头一排看过去是「拼贴」不是一条商业街。
+
+**不原地重编码**：`field-collection-log.json` 与 `docs/evidence` 里记的是原始 webp 的 `photoSha256`，重编码就把 B 的证据链打断了。因此改成两级：
+
+| 层 | 路径 | 用途 |
+| --- | --- | --- |
+| 原始证据 | `public/assets/zhenghongcheng/field-1129/*.webp`（及 s07 的 `promo/*-43.webp`） | 只读，不参与渲染；哈希与台账对得上 |
+| 交付贴图 | `public/assets/zhenghongcheng/storefront-normalized/<id>.webp` | 512×384、q82，场景实际加载 |
+
+生成命令（可复现，依赖 ImageMagick 7）：
+
+```bash
+node scripts/normalize-textures.mjs          # 全量生成
+node scripts/normalize-textures.mjs --check  # 只校验产物尺寸/体积
+```
+
+处理链：等比放大铺满 4:3 → 居中取景 → `-normalize`（亮度/对比度归一）→ `-modulate 100,96`（降饱和 4%）→ WebP q82。
+
+结果：9 张产物（s04 缺源图，仍静默降级文字招牌），合计 **180 KB**（原图合计 560 KB），全部 512×384。
+
+`src/textureManifest.js` 每条因此多了 `normFile` 字段：`file` 仍是原始证据（**必须与 `data/field-collection-log.json` 的 `manifestFile` 逐字一致**，CI 的 data job 会逐条比对），`normFile` 是场景实际加载的归一幅；两者都在时优先 `normFile`，缺失退回 `file`，再缺就静默走文字招牌。`vite.config.js` 的到货扫描与 `texturePipeline.storefrontUrl()` 的存在性门控同步覆盖 `field-1129/` 与 `storefront-normalized/` 两个目录——归一脚本没跑时不会 404。
+
+> 边界：归一只是**影调与尺寸统一**，不改变门头内容的真实性；s07 仍是商家效果图（D008 §2 允许），s04 仍是缺图。

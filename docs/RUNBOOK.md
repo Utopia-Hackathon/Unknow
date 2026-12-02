@@ -102,6 +102,26 @@ node scripts/check-acceptance-cdp.mjs --port 9222 --only boot,A06-dashboard,A12-
 
 > **本机边界**：2026-11-28 在本机（Chrome 158 / Intel UHD 核显；当天的部分批次是带 `--use-gl=swiftshader` 起的，属软渲染，不是本机的默认状态）上全量 8 项里 5 项超时判 WARN；看板子集稳定 PASS。帧率判据**不进这个脚本**，见下节「帧率采集与判定（#19）」。视觉审美（像不像商场）也不由脚本判。
 
+### 入口连续导航取证（#133 / A13-4）
+
+`scripts/check-a13-ride.mjs` 把「从 1F 入口连续走到目标店」变成可判定的一条命令。它只认**旧演示页** `legacy.html`（新建模主场景还没有 `__view` 钩子），并且会在搜店唯一命中自动出动作之后**再点一次结果行**——这正是 #133 的触发路径。
+
+```sh
+npm run preview -- --port 4173
+chrome --remote-debugging-port=9444 --remote-allow-origins='*' \
+       --user-data-dir=/tmp/cdp-a13 --no-first-run --no-default-browser-check \
+       http://127.0.0.1:4173/legacy.html?debug=1
+
+node scripts/check-a13-ride.mjs --port 9444
+node scripts/check-a13-ride.mjs --port 9444 --out /tmp/a13-ride --json   # 落 34 张途中图 + 逐帧读数
+```
+
+五条断言：入口导览没被二次点选顶掉（不出现「镜头飞近」）／位姿 ≥4 种／穿门洞进楼（z<16 且 y 抬升 >4m）／沿途截图 ≥4 个不同 sha／终点切到目标层。退出码 `0` 全过 / `1` 有失败 / `2` 环境没准备好。
+
+判据口径（待 A 确认）：A13-4 原文是「不切层不传送」，所以脚本只要求**位姿连续变化 + 最终切到目标层**，不要求途中 `getFloor()` 逐层变化。
+
+`scripts/capture-a13-views.mjs` 是整组 A13 机位截图的取证脚本（四向外观 / 俯视 / 1–5F 不可点 / 入口行程），同样只适用于 `legacy.html`；它的 `manifest.json` 现在逐帧记录 `floor + pose`，不再出现「图都一样却报终点 f8」。
+
 ### 帧率采集与判定（#19）
 
 `#19` 的判据是「1440×900 下 ≥ 30fps」。`scripts/check-fps.mjs` **只负责取数**，判定由 owner 对着下面的表做。工具不去"判通过"，因为一个核显读数不可能替代评委机读数——工具越界下结论，等于用一个不可迁移的数字冒充判据。

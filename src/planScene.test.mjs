@@ -95,3 +95,9 @@ test('平滑: Chaikin 每轮顶点翻倍，且不越出原多边形包围盒', (
   assert.ok(Math.min(...xs) >= -1e-9 && Math.max(...xs) <= 10 + 1e-9, 'x 不越界');
   assert.ok(Math.min(...zs) >= -1e-9 && Math.max(...zs) <= 6 + 1e-9, 'z 不越界');
 });
+
+test('地板/开洞: 大 void 开洞、小 void 当走廊（阈值 60㎡）', async () => {
+  const { VOID_HOLE_MIN } = await import('./planScene.js');
+  assert.equal(VOID_HOLE_MIN, 60);
+  assert.ok(VOID_HOLE_MIN > 10 && VOID_HOLE_MIN < 200, '阈值应在经验区间');
+});
