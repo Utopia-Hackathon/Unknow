@@ -69,6 +69,22 @@ node scripts/check-engine-contract.mjs --json           # 机器可读输出
 判定分四级：`PASS` 满足契约；`FAIL` 明确违反 §三/§6；`WARN` 文档没写死但影响集成；`SKIP` 当前无法判定。
 **`SKIP` 不参与「通过」的结论**，只能说明「还没法判」。D 交代码前自跑一遍，红项按提示改完再提 PR。
 
+#### 点位几何三条（#86 / A-08）
+
+`--require` 下额外跑 `src/engine/__tests__/store-geometry-check.mjs`，把 A10/A11 的几何前置从「浏览器运行时才拦」提到 Node 门禁：
+
+| 判据 | 实现 | 失败含义 |
+| --- | --- | --- |
+| `STORE_ON_SLAB` | `isOnSlab(x,z,floor,margin)` + `inAtriumHole` | 点位落进中庭、或离楼板轮廓超过补板范围（6m） |
+| `STORE_FLOOR` | `store.floor` ∈ `data/stores.json.floors`，且 `getLayout(floor)` 存在 | 楼层串号/引用了未声明的层 |
+| `STORE_ENTRANCE` | `pointUnit()` 的门脸法线与 `facePoint`：朝向 > 0 且距门脸中心 ≤ 4m（CONTRACTS §二） | 门口在门脸背面或离门脸太远 |
+
+已知数据缺陷（`s02` 门口在门脸背面、`s10` 距门脸 5.44m）登记在 `KNOWN_ENTRANCE_DEFECTS`，只出 `WARN`、不判失败；**未登记的同类违规一律 `FAIL`**，白名单不外溢。修完数据后删条目即可恢复硬判。
+
+```sh
+node scripts/check-engine-contract.mjs --require   # 当前：19 PASS / 0 FAIL / 1 WARN（门口 2 条已知缺陷）
+```
+
 ### 浏览器验收探针
 
 `scripts/check-acceptance-cdp.mjs` 把 `ACCEPTANCE.md` 的 A 编号变成一条可复跑的命令。零依赖：只用 Node 22 内置的 `fetch` + `WebSocket`，**不要装 Playwright**（本机 `npm install` 常被中断，且会破坏 `node_modules` 的 junction）。
