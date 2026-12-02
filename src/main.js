@@ -18,6 +18,7 @@ import { buildFloorShops } from './backdropShops.js';
 import { buildLevelVerticals } from './verticals.js';
 import { isOnSlab, getLayout, registerPoints } from './floorPlan.js';
 import { LEVELS, SELECTABLE_LEVELS, ENTRANCES, DATUM } from './building.js';
+import { isRepeatPick } from './rideGuard.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -62,6 +63,7 @@ let storeMeshes = new Map();
 let viewMode = 'orbit';
 let stepMode = false;
 let startStoreId = null;
+let rideTargetId = null;    // 正在前往的店（#133：同店重复点选不再打断导览）
 let cutaway = false;        // 剖切开关，默认关（D014 §3：主演示走封闭外观 + 入口进入）
 let startFromEntrance = false; // 「从入口出发」一次性开关（#101）
 const keys = new Set();
@@ -249,6 +251,12 @@ function toggleCutaway() {
 
 // 点中一家店：跳转 / 导览 / 从入口出发，三选一（D007）。搜索命中的唯一结果也走这里。
 function pickStore(s) {
+  // #133：唯一命中会自动出动作（#118-4），结果行本身仍可点。用户（或取证脚本）再点一次时，
+  // pickStore 会二次执行，而 startFromEntrance 已在第一次被消费成 false，于是落到 flyToStore，
+  // 把正在跑的入口导览覆盖成瞬移——真机实测表现为「点了从入口出发，镜头不动/直接跳到 8F」。
+  // 同店 + 动画在跑 = 重复触发，直接忽略；换一家店仍会正常改道。规则见 src/rideGuard.js。
+  if (isRepeatPick({ targetId: s.id, rideTargetId, animating: guide?.isAnimating?.() })) return;
+
   guide.highlightStore(s.id);
   if (startFromEntrance) {
     // #101：从主入口出发，穿门洞、经大堂、乘扶梯到目标店，全程连续镜头
@@ -257,6 +265,7 @@ function pickStore(s) {
     const ok = guide.fromEntrance(s.id, { stepMode });
     if (ok) setMessage(`从主入口前往「${s.name}」${stepMode ? '（讲解模式：点下一步继续）' : ''}`);
     startStoreId = s.id;
+    rideTargetId = s.id;
     return;
   }
   if (startStoreId && startStoreId !== s.id) {
@@ -269,6 +278,7 @@ function pickStore(s) {
     setMessage(ok ? `镜头飞近「${s.name}」门口` : `「${s.name}」缺少 entrance 坐标，数据待补`);
   }
   startStoreId = s.id;
+  rideTargetId = s.id;
 }
 
 function showResult(result) {

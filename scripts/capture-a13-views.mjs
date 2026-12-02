@@ -149,7 +149,9 @@ async function main() {
     return false;
   })();
   if (!ready) {
-    console.error('[FATAL] 页面 30s 内没有铺完（window.__view / __sceneReport 缺失）。URL 对吗？');
+    console.error('[FATAL] 页面 30s 内没有铺完（window.__view / __sceneReport 缺失）。');
+    console.error('提示：本脚本只适用于旧演示页 legacy.html（新建模主场景没有 __view 钩子）。');
+    console.error('      起始页请开 http://127.0.0.1:4173/legacy.html?debug=1，或用 --url legacy 指定目标页。');
     process.exit(2);
   }
 
@@ -274,20 +276,30 @@ async function main() {
     if (r) r.click();
     return !!r;
   })()`);
+  // 途中取证：每 0.6s 采一次 floor + 位姿，前 6 次各落一张图，楼层一到目标就停。
+  // 轮询必须与采样同一次读取（#133，2026-12-02）：此前是「先拍 6 张、再开始等楼层」，
+  // 页面其它状态把楼层占住后会打印「终点 f8」，而 7 张图字节完全相同——证据看着过了，其实没走。
   const rideShots = [];
-  for (let i = 0; i < 6; i++) {
-    await sleep(900);
-    const name = `a13-4-ride-${String(i + 1).padStart(2, '0')}`;
-    await shot(name);
-    rideShots.push({ name, ms: Date.now() - rideStart, panel: await evaluate(`document.getElementById('panel')?.textContent?.trim().slice(0, 80) || ''`) });
-  }
-  // 走完全程要十几秒：等到镜头真的落到目标层（楼层不再是 'all'）再取验收图，
-  // 「6 张途中图 + 1 张到达图」才说明得了「不切层连续走到店门口」。
   let endFloor = 'all';
-  for (let i = 0; i < 50; i++) {
-    endFloor = await evaluate(`window.__view.floorView.getFloor()`);
-    if (endFloor && endFloor !== 'all') break;
-    await sleep(500);
+  const rideDeadline = Date.now() + 30000;
+  for (let i = 0; Date.now() < rideDeadline; i++) {
+    await sleep(600);
+    const floor = await evaluate(`window.__view.floorView.getFloor()`);
+    const pose = await evaluate(`JSON.stringify(window.__view.getPose())`);
+    let name = null;
+    if (i < 6) {
+      name = `a13-4-ride-${String(i + 1).padStart(2, '0')}`;
+      await shot(name);
+    }
+    rideShots.push({
+      name,
+      ms: Date.now() - rideStart,
+      floor,
+      pose: JSON.parse(pose || 'null'),
+      panel: await evaluate(`document.getElementById('panel')?.textContent?.trim().slice(0, 80) || ''`),
+    });
+    endFloor = floor;
+    if (floor && floor !== 'all') break;
   }
   await sleep(800);
   await shot('a13-4-arrive');
@@ -328,10 +340,13 @@ async function main() {
   console.log(`截图 ${SHOTS.length} 张 → ${opts.out}`);
   console.log(`A13-5 1F 铺位点击无店卡：${noStoreCard === null ? 'SKIP（Input 域超时）' : noStoreCard ? 'PASS' : 'FAIL'}`);
   console.log(`A13-5 带 storeId 的体块按层分布：${JSON.stringify(storeIdByFloor)}`);
-  console.log(`A13-4 入口连续导航终点楼层：${endFloor}`);
+  const rideFloors = [...new Set(rideShots.map((r) => r.floor))];
+  const ridePoses = new Set(rideShots.map((r) => JSON.stringify(r.pose?.p || [])));
+  console.log(`A13-4 入口连续导航：floor ${rideFloors.join(' → ') || '—'}｜采样 ${rideShots.length} 次 / 30s｜不同位姿 ${ridePoses.size}`);
   console.log(`控制台错误：${errors.length ? errors.length + ' 条\n  ' + errors.join('\n  ') : '0 条'}`);
   console.log(`渲染器：${env.renderer}`);
   if (endFloor === 'all' || !endFloor) console.log('注意：30s 内没落到目标层，入口导航可能中断——看 a13-4-ride-* 图。');
+  if (ridePoses.size < 3) console.log('注意：途中位姿几乎不变（<3 个）——入口导览没在走，读 manifest.ride 的 panel 文案。');
 
   process.exit(0);
 }
