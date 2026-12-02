@@ -58,6 +58,7 @@ export default defineConfig({
       input: {
         main: resolve(process.cwd(), 'index.html'),
         plan: resolve(process.cwd(), 'plan.html'),
+        legacy: resolve(process.cwd(), 'legacy.html'),
       },
       output: {
         codeSplitting: {
