@@ -1,348 +1,348 @@
 {
   "floor": "f8",
-  "note": "每个方块一行：name=店铺名（对着 shops/ 里的店铺图填）、photo=相对路径、kind=shop|core|corridor|void|unknown、note=备注。填完跑 node scripts/plan-svg.mjs --check 校验。",
+  "note": "f8 样板（12-02）。结构性分类已完成：w* 为走廊/中庭。店名仅填 2 处高置信对应，其余保持 unknown——源平面与导航屏/导览牌不是同一绘制（以两中庭为锚的相似变换后，地块与导览屏楼面 IoU 仅 0.17），按位置迁移会编造店名。待人工对照导览牌逐块命名。",
   "blocks": {
     "w001": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w002": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w003": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w004": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w005": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w006": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w007": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w008": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w009": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w010": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w011": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w012": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w013": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w014": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "w015": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "corridor",
+      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
     },
     "b001": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b002": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b003": {
-      "name": null,
+      "name": "南京大牌档",
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "shop",
+      "note": "按两中庭锚点相对方位判读：位于北侧中庭以东，与导览屏「南京大牌档」位置一致；待 A 对照导览牌复核"
     },
     "b004": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b005": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b006": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b007": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b008": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b009": {
-      "name": null,
+      "name": "那时新疆",
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "shop",
+      "note": "按两中庭锚点相对方位判读：位于南侧椭圆中庭以西，与导览屏「那时新疆」位置一致；待 A 对照导览牌复核"
     },
     "b010": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b011": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b012": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b013": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b014": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b015": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b016": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b017": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b018": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b019": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b020": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b021": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b022": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b023": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b024": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b025": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b026": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b027": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b028": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b029": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b030": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b031": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b032": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b033": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b034": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b035": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b036": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b037": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b038": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b039": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b040": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b041": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b042": {
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": ""
+      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     }
   }
 }
