@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FLOOR_H, SLAB_T, SHOP_H, WALL_T, EYE_H, floorBaseY, planToWorld,
-  convexHull, pointInPolygon, isWalkable, startPointOf,
+  convexHull, pointInPolygon, isWalkable, startPointOf, smoothPolygon,
 } from './planScene.js';
 
 test('尺寸契约: 店铺顶面 = 上一层楼板底面（不留缝不重叠）', () => {
@@ -84,4 +84,14 @@ test('点包含: 边界判定与多边形一致（凸包用）', () => {
   assert.equal(pointInPolygon(2, 2, poly), true);
   assert.equal(pointInPolygon(-1, 2, poly), false);
   assert.ok(WALL_T > 0);
+});
+
+test('平滑: Chaikin 每轮顶点翻倍，且不越出原多边形包围盒', () => {
+  const poly = [[0, 0], [10, 0], [10, 6], [0, 6]];
+  const sm = smoothPolygon(poly, 2);
+  assert.equal(sm.length, poly.length * 4, '每次迭代顶点翻倍');
+  const xs = sm.map((p) => p[0]);
+  const zs = sm.map((p) => p[1]);
+  assert.ok(Math.min(...xs) >= -1e-9 && Math.max(...xs) <= 10 + 1e-9, 'x 不越界');
+  assert.ok(Math.min(...zs) >= -1e-9 && Math.max(...zs) <= 6 + 1e-9, 'z 不越界');
 });

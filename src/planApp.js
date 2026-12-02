@@ -25,10 +25,23 @@ const ui = {
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// 外壳分层用裁剪面（看单层时把 32m 的整体墙裁到该层顶面）
+renderer.localClippingEnabled = true;
+// 外壳分层用裁剪面（看单层时把 32m 的整体墙裁到该层顶面）
+renderer.localClippingEnabled = true;
 
 const scene = buildScene();
 // 新建模是封闭室内，补一盏均匀的环境光，避免吊顶下方过暗
 scene.add(new THREE.AmbientLight(0xffffff, 0.18));
+
+// 地面：给整体外壳一个落地的参照（不然楼像飘着）
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(220, 64),
+  new THREE.MeshStandardMaterial({ color: 0x151d2b, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.02;
+scene.add(ground);
 
 const camera = new THREE.PerspectiveCamera(55, 1, 0.08, 800);
 const orbit = new OrbitControls(camera, renderer.domElement);

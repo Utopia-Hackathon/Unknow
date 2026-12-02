@@ -64,6 +64,23 @@ export function convexHull(points) {
 // 形状坐标直接用 plan 的 (x, y)：Extrude 沿 +z，rotateX(-π/2) 后 (x,y,z)→(x,z,-y)，
 // 于是世界 z = -plan.y，正好等于 planToWorld 的 (x, -y)。**不要在这里先取反**，
 // 否则几何与 hull/围墙互为镜像（2026-12-02 踩过：店铺跑到墙外）。
+// Chaikin 角切平滑：把凸包的折角磨圆，外立面看起来是一整块而不是拼出来的多边形。
+// 平滑会略微内缩，调用方需校验「所有地块顶点仍在轮廓内」，不满足就退回原始凸包。
+export function smoothPolygon(poly, iterations = 2) {
+  let pts = poly;
+  for (let k = 0; k < iterations; k++) {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+      out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    pts = out;
+  }
+  return pts;
+}
+
 function shapeOf(block) {
   const shape = new THREE.Shape();
   block.outer.forEach(([x, y], i) => {
@@ -115,33 +132,55 @@ export function buildPlanFloors(plans, { align = null } = {}) {
   const allHullPts = [];
   let minX = Infinity; let maxX = -Infinity; let minZ = Infinity; let maxZ = -Infinity;
 
+  // —— 第一遍：收集每层的世界顶点（带层间对齐）——
+  const perFloorPts = plans.map(({ floor, plan }) => {
+    const off = align?.[floor];
+    const dx = off?.dx || 0;
+    const dz = off?.dz || 0;
+    const pts = [];
+    for (const b of plan.blocks) {
+      for (const [px, py] of b.outer) {
+        const [wx, wz] = planToWorld([px, py]);
+        pts.push([wx + dx, wz - dz]);
+      }
+    }
+    return pts;
+  });
+  for (const pts of perFloorPts) {
+    for (const [wx, wz] of pts) {
+      allHullPts.push([wx, wz]);
+      if (wx < minX) minX = wx;
+      if (wx > maxX) maxX = wx;
+      if (wz < minZ) minZ = wz;
+      if (wz > maxZ) maxZ = wz;
+    }
+  }
+
+  // —— 公共外壳轮廓：八层共用一个（用户 2026-12-02：外壳要「一个光滑的整体」）——
+  // 逐层各用各的凸包会叠成台阶状；统一轮廓后每层的楼板与围墙完全对齐，外立面连成一体。
+  const rawHull = convexHull(allHullPts);
+  // 平滑会切掉凸包顶点 → 按比例外扩，找到「刚好包住所有地块顶点」的最小倍数（≤1.06）
+  const smoothBase = smoothPolygon(rawHull, 2);
+  const cxs = smoothBase.reduce((a, p) => a + p[0], 0) / smoothBase.length;
+  const czs = smoothBase.reduce((a, p) => a + p[1], 0) / smoothBase.length;
+  let commonHull = rawHull;
+  for (let k = 1; k <= 1.061; k += 0.005) {
+    const cand = smoothBase.map(([x, z]) => [cxs + (x - cxs) * k, czs + (z - czs) * k]);
+    if (allHullPts.every(([x, z]) => pointInPolygon(x, z, cand))) { commonHull = cand; break; }
+  }
+
   plans.forEach(({ floor, plan }, index) => {
     const y = floorBaseY(index);
     const fg = new THREE.Group();
     fg.userData = { kind: 'plan-floor', floor, index, y };
 
-    // 层间对齐（plan 坐标 → 世界）
     const off = align?.[floor];
     const dx = off?.dx || 0;
     const dz = off?.dz || 0;
 
     const blocks = plan.blocks;
     const units = [];
-    const hullPts = [];
-
-    // 先收集本层全部顶点 → 求出楼板轮廓（凸包）
-    for (const b of blocks) {
-      const world = b.outer.map(([px, py]) => { const [wx, wz] = planToWorld([px, py]); return [wx + dx, wz - dz]; });
-      for (const [wx, wz] of world) {
-        hullPts.push([wx, wz]);
-        allHullPts.push([wx, wz]);
-        if (wx < minX) minX = wx;
-        if (wx > maxX) maxX = wx;
-        if (wz < minZ) minZ = wz;
-        if (wz > maxZ) maxZ = wz;
-      }
-    }
-    const hull = convexHull(hullPts);
+    const hull = commonHull;
 
     // —— 整层地板：一个连续楼板（凸包轮廓），不再是「按地块拼」——
     // 用户 2026-12-02 要求「为每一层添加地板」，拼块会在地块之间留下洞。
@@ -166,30 +205,6 @@ export function buildPlanFloors(plans, { align = null } = {}) {
       const world = b.outer.map(([px, py]) => { const [wx, wz] = planToWorld([px, py]); return [wx + dx, wz - dz]; });
       units.push({ poly: world, bbox: bboxOf(world) });
     }
-    const walls = new THREE.Group();
-    walls.userData = { kind: 'plan-walls', floor };
-    for (let i = 0; i < hull.length; i++) {
-      const a = hull[i];
-      const b = hull[(i + 1) % hull.length];
-      const ddx = b[0] - a[0];
-      const ddz = b[1] - a[1];
-      const len = Math.hypot(ddx, ddz);
-      if (len < 1e-6) continue;
-      // 外法线（凸包顶点顺序不确定，用「远离质心」定向）
-      let nx = ddz / len;
-      let nz = -ddx / len;
-      const cx0 = (a[0] + b[0]) / 2 - 0;
-      const cz0 = (a[1] + b[1]) / 2 - 0;
-      if (nx * (a[0] - cxOf(hull)) + nz * (a[1] - czOf(hull)) > 0) { nx = -nx; nz = -nz; }
-      void cx0; void cz0;
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(len, FLOOR_H, WALL_T), m.wall);
-      wall.position.set((a[0] + b[0]) / 2 + nx * 0.2, y + FLOOR_H / 2, (a[1] + b[1]) / 2 + nz * 0.2);
-      wall.rotation.y = Math.atan2(-ddz, ddx);
-      wall.userData = { kind: 'plan-wall', floor };
-      walls.add(wall);
-    }
-    fg.add(walls);
-
     // —— 天花板：本层顶面（= 上一层楼板底面），第一人称时打开 ——
     const ceilingShape = new THREE.Shape();
     hull.forEach(([wx, wz], i) => (i === 0 ? ceilingShape.moveTo(wx, -wz) : ceilingShape.lineTo(wx, -wz)));
@@ -204,14 +219,69 @@ export function buildPlanFloors(plans, { align = null } = {}) {
 
     fg.visible = false;
     group.add(fg);
-    floors.push({ id: floor, index, y, group: fg, walls, ceiling, units, hull, align: off || null });
+    floors.push({ id: floor, index, y, group: fg, ceiling, units, hull, align: off || null });
   });
+
+  // —— 整体外壳（用户 2026-12-02：外壳要「一个光滑的整体」）——
+  // 不做逐层围墙：8 层各一圈会在每 4m 留一道接缝。这里是一面从地面到屋顶的连续墙，
+  // 分层显示靠裁剪面：看某一层时把墙裁到该层顶面，墙以上的部分自然消失。
+  const totalH = Math.max(1, plans.length) * FLOOR_H;
+  const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), totalH + 1); // 保留 y <= constant
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0xd9d5cc, roughness: 0.92, metalness: 0.02, side: THREE.DoubleSide, clippingPlanes: [],
+  });
+  const shell = new THREE.Group();
+  shell.userData = { kind: 'plan-shell' };
+  for (let i = 0; i < commonHull.length; i++) {
+    const a = commonHull[i];
+    const b = commonHull[(i + 1) % commonHull.length];
+    const ddx = b[0] - a[0];
+    const ddz = b[1] - a[1];
+    const len = Math.hypot(ddx, ddz);
+    if (len < 1e-6) continue;
+    let nx = ddz / len;
+    let nz = -ddx / len;
+    if (nx * (a[0] - cxOf(commonHull)) + nz * (a[1] - czOf(commonHull)) > 0) { nx = -nx; nz = -nz; }
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(len, totalH, WALL_T), wallMat);
+    // 内表面压进轮廓 5cm：盖住楼板/天花板的边，避免共面产生每层一道亮线
+    wall.position.set((a[0] + b[0]) / 2 + nx * 0.15, totalH / 2, (a[1] + b[1]) / 2 + nz * 0.15);
+    wall.rotation.y = Math.atan2(-ddz, ddx);
+    wall.userData = { kind: 'plan-shell-wall' };
+    shell.add(wall);
+  }
+  // 屋顶：盖住整体轮廓，边缘略收，读作女儿墙
+  const roofShape = new THREE.Shape();
+  commonHull.forEach(([wx, wz], i) => (i === 0 ? roofShape.moveTo(wx, -wz) : roofShape.lineTo(wx, -wz)));
+  roofShape.closePath();
+  const roofGeo = new THREE.ShapeGeometry(roofShape);
+  roofGeo.rotateX(Math.PI / 2);
+  const roof = new THREE.Mesh(roofGeo, new THREE.MeshStandardMaterial({ color: 0xc7c2b8, roughness: 0.95, side: THREE.DoubleSide }));
+  roof.position.y = totalH + 0.06; // 抬 6cm：避开 8F 店铺顶面（同高会 z-fighting）
+  roof.userData = { kind: 'plan-roof' };
+  shell.add(roof);
+  group.add(shell);
+
+  /** 裁剪外壳：null = 不裁（全部视图）；数字 = 只保留该高度以下（看单层） */
+  function setShellCut(cutY) {
+    if (cutY == null) {
+      wallMat.clippingPlanes = [];
+      roof.visible = true;
+    } else {
+      cutPlane.constant = cutY;
+      wallMat.clippingPlanes = [cutPlane];
+      roof.visible = false; // 屋顶在 32m 处，单层视图必须一起收，否则像浮在头上的盖子
+    }
+    wallMat.needsUpdate = true;
+  }
+  setShellCut(null);
 
   return {
     group,
     floors,
-    bounds: { minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ, topY: floors.length * FLOOR_H },
-    hull: convexHull(allHullPts),
+    shell,
+    setShellCut,
+    bounds: { minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ, topY: totalH },
+    hull: commonHull,
   };
 }
 
@@ -236,6 +306,8 @@ export function setPlanLayout(model, floorId, { firstPerson = false, all = false
     f.group.visible = on;
     f.ceiling.visible = on && !all && firstPerson;
   }
+  // 外壳裁剪：全部视图不裁；看单层时裁到该层顶面（墙以上的部分消失，等于「更高的楼层全隐藏」）
+  model.setShellCut?.(all || !target ? null : target.y + FLOOR_H);
   return !!target || all;
 }
 
