@@ -17,12 +17,12 @@
       "name": "巴奴毛肚火锅",
       "manifestFile": "field-1129/s01-banu.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "L807",
+      "survival": "unknown",
+      "coordinateBasis": "导览牌 8F 南侧方位判读 + 中庭基准；坐标为示意值，待现场实测",
       "photoSha256": null,
-      "note": null
+      "note": "时间无 EXIF，未填"
     },
     {
       "id": "s02",
@@ -30,12 +30,12 @@
       "name": "太二酸菜鱼",
       "manifestFile": "field-1129/s02-taier.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "L809A",
+      "survival": "unknown",
+      "coordinateBasis": "导览牌中庭东南侧方位判读 + 中庭基准；坐标为示意值，待现场实测",
       "photoSha256": null,
-      "note": null
+      "note": "时间无 EXIF，未填"
     },
     {
       "id": "s03",
@@ -43,12 +43,12 @@
       "name": "曼玉融合餐厅",
       "manifestFile": "field-1129/s03-manyu.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "L814",
+      "survival": "unknown",
+      "coordinateBasis": "导览牌中庭北侧方位判读 + 中庭基准；坐标为示意值，待现场实测",
       "photoSha256": null,
-      "note": null
+      "note": "时间无 EXIF，未填"
     },
     {
       "id": "s04",
@@ -56,12 +56,12 @@
       "name": "炉小哥烤肉",
       "manifestFile": "field-1129/s04-luxiaoge.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "L803",
+      "survival": "unknown",
+      "coordinateBasis": "导览牌 8F 西北角方位判读 + 中庭基准；坐标为示意值，待现场实测",
       "photoSha256": null,
-      "note": null
+      "note": "时间无 EXIF，未填"
     },
     {
       "id": "s05",
@@ -69,12 +69,12 @@
       "name": "胖哥俩肉蟹煲",
       "manifestFile": "field-1129/s05-panggeliang.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "待补",
+      "survival": "unknown",
+      "coordinateBasis": "无定论铺位号（E29 工商登记 L8-S7A 与现场照片 S701/S702 两说待核）；坐标为示意值",
       "photoSha256": null,
-      "note": null
+      "note": "时间无 EXIF，未填"
     },
     {
       "id": "s06",
@@ -82,12 +82,12 @@
       "name": "滨寿司 HAMA-SUSHI",
       "manifestFile": "field-1129/s06-binsushi.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "待补",
+      "survival": "unknown",
+      "coordinateBasis": "无铺位号来源；导览牌中庭东南侧方位判读；坐标为示意值",
       "photoSha256": null,
-      "note": "自拍之外重点记等位：蹲 30 分钟，记 5 桌以上入座/离席时间点（#10 §3.1）"
+      "note": "自拍之外重点记等位：蹲 30 分钟，记 5 桌以上入座/离席时间点（#10 §3.1）；时间无 EXIF，未填"
     },
     {
       "id": "s07",
@@ -95,12 +95,12 @@
       "name": "麻布食堂 Azabu",
       "manifestFile": "promo/azabu-izakaya-storefront-43.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "L708",
+      "survival": "unknown",
+      "coordinateBasis": "导览牌 L708（中庭南侧）方位判读 + 中庭基准；坐标为示意值",
       "photoSha256": null,
-      "note": "不需要现场自拍：交付贴图用 promo 商家效果图（D008 §2 允许），已 4:3 预裁为 -43.webp；11-29 实拍 1000040248 构图不合格（招牌贴底、上方 60% 为墙），仅留档、不进交付，已列补拍"
+      "note": "不需要现场自拍：交付贴图用 promo 商家效果图（D008 §2 允许），已 4:3 预裁为 -43.webp；11-29 实拍 1000040248 构图不合格（招牌贴底、上方 60% 为墙），仅留档、不进交付，已列补拍；时间无 EXIF，未填"
     },
     {
       "id": "s08",
@@ -108,12 +108,12 @@
       "name": "豆捞坊",
       "manifestFile": "field-1129/s08-doulaofang.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "L709",
+      "survival": "unknown",
+      "coordinateBasis": "导览牌 L709（中庭西侧）方位判读 + 中庭基准；坐标为示意值",
       "photoSha256": null,
-      "note": null
+      "note": "时间无 EXIF，未填"
     },
     {
       "id": "s09",
@@ -121,12 +121,12 @@
       "name": "犇小喜鲜活火锅自助",
       "manifestFile": "field-1129/s09-benxiaoxi.webp",
       "shotAt": null,
-      "photographer": null,
-      "unitNo": null,
-      "survival": null,
-      "coordinateBasis": null,
+      "photographer": "待补",
+      "unitNo": "待补",
+      "survival": "unknown",
+      "coordinateBasis": "无铺位号来源；存续待核（11-16 开业为宣传口径）；坐标为示意值",
       "photoSha256": null,
-      "note": "TODO 存续第一优先核：「2026-11-16 开业」仅为宣传口径，到场先判存续；核不过按 STORES_CANDIDATES v2.1 现场替换项换，判定依据记在本字段（#77 §3）"
+      "note": "TODO 存续第一优先核：「2026-11-16 开业」仅为宣传口径，到场先判存续；核不过按 STORES_CANDIDATES v2.1 现场替换项换，判定依据记在本字段（#77 §3）；时间无 EXIF，未填"
     },
     {
       "id": "s10",
@@ -135,11 +135,11 @@
       "manifestFile": "field-1129/s10-cgv.webp",
       "shotAt": "2026-11-29T18:29+08:00",
       "photographer": "队长",
-      "unitNo": null,
+      "unitNo": "待补",
       "survival": "confirmed",
-      "coordinateBasis": null,
+      "coordinateBasis": "6F 西侧整片，无铺位号；坐标为示意值",
       "photoSha256": "299883bb96d9ff5df9c5a460abf9f0ae262cc3dac77cec96e1d2a02d060219ff",
-      "note": "11-29 现场拍到灯箱（CGV + NOW SHOWING + IMAX），已从文字招牌切真门头；源照片 1000040281.jpg 无 EXIF 时间，shotAt 按落盘时刻记，待 B 用手机原图核正。survival=confirmed：当日正常放映"
+      "note": "11-29 现场拍到灯箱（CGV + NOW SHOWING + IMAX），已从文字招牌切真门头；源照片 1000040281.jpg 无 EXIF 时间，shotAt 按落盘时刻记，待 B 用手机原图核正。survival=confirmed：当日正常放映；时间无 EXIF，未填"
     }
   ]
 }
