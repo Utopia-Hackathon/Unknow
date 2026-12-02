@@ -1,0 +1,66 @@
+{
+  "capturedAt": "2026-12-02T06:18:30.825Z",
+  "url": "http://127.0.0.1:4173/legacy.html?dash=1",
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "firstScreen": {
+    "dashOpen": true,
+    "value": "56.1%",
+    "facts": "统计窗口 120 分钟n = 41（入座 + 流失）另有 7 人仍在排队，未计入模拟数据 · 在这组模拟参数下",
+    "delta": "流失率 -21.1pp",
+    "state": {
+      "n": 41,
+      "rate": 0.5609756097560976,
+      "source": "engine",
+      "events": 120,
+      "lost": 23
+    }
+  },
+  "slider": {
+    "before": "流失率 -21.1pp",
+    "addStart": "4",
+    "steps": [
+      {
+        "add": "2",
+        "delta": "流失率 -21.1pp"
+      },
+      {
+        "add": "4",
+        "delta": "流失率 -21.1pp"
+      },
+      {
+        "add": "8",
+        "delta": "流失率 -21.1pp"
+      }
+    ],
+    "baseline0": "流失率 -4.8pp"
+  },
+  "search": {
+    "count": 1,
+    "firstText": "巴奴毛肚火锅 · 8F 欢聚",
+    "rect": {
+      "top": 755,
+      "bottom": 784,
+      "left": 29,
+      "right": 172
+    },
+    "inViewport": true,
+    "hitTest": "result-item",
+    "clickable": true
+  },
+  "dashboardLayout": {
+    "panelHeight": 901,
+    "scrollHeight": 1320,
+    "innerHeight": 900,
+    "runButton": {
+      "top": 883,
+      "bottom": 918,
+      "inViewport": false
+    },
+    "compare": {
+      "top": 930,
+      "bottom": 1029,
+      "inViewport": false
+    }
+  },
+  "consoleErrors": []
+}
