@@ -1,0 +1,305 @@
+// 新建模场景（D015 第三步：替换旧判读几何，2026-12-02，C）
+//
+// 数据：data/plans/f1..f8/plan.json（平面 SVG 解析，米制、已标定/对齐）。
+// 产出：每层「楼板 + 店铺体块 + 四周围墙 + 天花板」，并提供分层显隐与可行走判定。
+//
+// 关键尺寸（照用户 2026-12-02 的要求）：
+//   FLOOR_H = 4   层高
+//   SLAB_T  = 0.3 楼板厚
+//   SHOP_H  = FLOOR_H - SLAB_T = 3.7 → 店铺顶面 = 上一层楼板底面，**不留缝也不重叠**
+//
+// 坐标系：plan(x,y) 米、y 向下 → 世界 (x, -y)；楼层 i 的地面标高 = i*FLOOR_H。
+//
+// 与旧模型的接口差异（详见 docs/MODEL_REPLACE.md）：
+//   旧：floorLayouts.js 判读 + REGISTRATION 逐层平移 + 等分槽位 + backdropShops 切核/内收
+//   新：plan.json 地块多边形直接挤出；没有再判读/再平移；走廊=void 地块，店铺=unit 地块
+
+import * as THREE from 'three';
+
+export const FLOOR_H = 4;
+export const SLAB_T = 0.3;
+export const SHOP_H = FLOOR_H - SLAB_T; // 3.7：顶到上一层楼板底面
+export const WALL_T = 0.4;
+export const EYE_H = 1.65;
+
+export function floorBaseY(index) {
+  return index * FLOOR_H;
+}
+
+// plan → 世界：x 不变，y（向下）取反成 z
+export function planToWorld([px, py]) {
+  return [px, -py];
+}
+
+export function pointInPolygon(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export function convexHull(points) {
+  const pts = [...points].sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+  if (pts.length < 3) return pts;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+// 形状坐标直接用 plan 的 (x, y)：Extrude 沿 +z，rotateX(-π/2) 后 (x,y,z)→(x,z,-y)，
+// 于是世界 z = -plan.y，正好等于 planToWorld 的 (x, -y)。**不要在这里先取反**，
+// 否则几何与 hull/围墙互为镜像（2026-12-02 踩过：店铺跑到墙外）。
+function shapeOf(block) {
+  const shape = new THREE.Shape();
+  block.outer.forEach(([x, y], i) => {
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  });
+  shape.closePath();
+  for (const h of block.holes || []) {
+    const hole = new THREE.Path();
+    h.forEach(([x, y], i) => {
+      if (i === 0) hole.moveTo(x, y);
+      else hole.lineTo(x, y);
+    });
+    hole.closePath();
+    shape.holes.push(hole);
+  }
+  return shape;
+}
+
+function extrude(shape, height) {
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2); // +z → +y
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const MATS = {};
+function mats() {
+  if (MATS.slab) return MATS;
+  MATS.slab = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.95, side: THREE.DoubleSide });
+  MATS.corridor = new THREE.MeshStandardMaterial({ color: 0xb4b9c3, roughness: 0.95, side: THREE.DoubleSide });
+  MATS.shopA = new THREE.MeshStandardMaterial({ color: 0x9c93c4, roughness: 0.85 });
+  MATS.shopB = new THREE.MeshStandardMaterial({ color: 0x8b94a6, roughness: 0.9 });
+  MATS.wall = new THREE.MeshStandardMaterial({ color: 0xd9d5cc, roughness: 0.92, side: THREE.DoubleSide });
+  MATS.ceiling = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.95, side: THREE.DoubleSide });
+  return MATS;
+}
+
+/**
+ * 建整个模型。
+ * @param {{floor:string, plan:object}[]} plans 按楼层序（f1 在前）
+ * @param {{align?:object}} opts align: CALIBRATION.json 的 floors 表（plan dx/dz → 世界 dx/-dz）
+ */
+export function buildPlanFloors(plans, { align = null } = {}) {
+  const m = mats();
+  const group = new THREE.Group();
+  group.userData = { kind: 'plan-floors' };
+  const floors = [];
+  const allHullPts = [];
+  let minX = Infinity; let maxX = -Infinity; let minZ = Infinity; let maxZ = -Infinity;
+
+  plans.forEach(({ floor, plan }, index) => {
+    const y = floorBaseY(index);
+    const fg = new THREE.Group();
+    fg.userData = { kind: 'plan-floor', floor, index, y };
+
+    // 层间对齐（plan 坐标 → 世界）
+    const off = align?.[floor];
+    const dx = off?.dx || 0;
+    const dz = off?.dz || 0;
+
+    const blocks = plan.blocks;
+    const units = [];
+    const hullPts = [];
+
+    // 先收集本层全部顶点 → 求出楼板轮廓（凸包）
+    for (const b of blocks) {
+      const world = b.outer.map(([px, py]) => { const [wx, wz] = planToWorld([px, py]); return [wx + dx, wz - dz]; });
+      for (const [wx, wz] of world) {
+        hullPts.push([wx, wz]);
+        allHullPts.push([wx, wz]);
+        if (wx < minX) minX = wx;
+        if (wx > maxX) maxX = wx;
+        if (wz < minZ) minZ = wz;
+        if (wz > maxZ) maxZ = wz;
+      }
+    }
+    const hull = convexHull(hullPts);
+
+    // —— 整层地板：一个连续楼板（凸包轮廓），不再是「按地块拼」——
+    // 用户 2026-12-02 要求「为每一层添加地板」，拼块会在地块之间留下洞。
+    // 中庭暂不开洞（void 目前只分「走廊/中庭」一类，没有语义区分，见 docs/MODEL_REPLACE.md §5）。
+    const slabShape = new THREE.Shape();
+    // hull 存的是世界 (x, -plan.y)；形状要用 plan 坐标（y = -worldZ）
+    hull.forEach(([wx, wz], i) => (i === 0 ? slabShape.moveTo(wx, -wz) : slabShape.lineTo(wx, -wz)));
+    slabShape.closePath();
+    const slab = new THREE.Mesh(extrude(slabShape, SLAB_T), m.slab);
+    slab.position.set(0, y, 0);
+    slab.userData = { kind: 'plan-slab', floor };
+    fg.add(slab);
+
+    // —— 店铺体块：unit 地块，顶面 = 上一层楼板底面 ——
+    for (const b of blocks) {
+      if (b.kind !== 'unit') continue;
+      const shape = shapeOf(b);
+      const shop = new THREE.Mesh(extrude(shape, SHOP_H), b.fill === '#dad3fb' ? m.shopA : m.shopB);
+      shop.position.set(dx, y + SLAB_T, -dz); // 顶面 = y + SLAB_T + SHOP_H = y + FLOOR_H
+      shop.userData = { kind: 'plan-shop', floor, blockId: b.id };
+      fg.add(shop);
+      const world = b.outer.map(([px, py]) => { const [wx, wz] = planToWorld([px, py]); return [wx + dx, wz - dz]; });
+      units.push({ poly: world, bbox: bboxOf(world) });
+    }
+    const walls = new THREE.Group();
+    walls.userData = { kind: 'plan-walls', floor };
+    for (let i = 0; i < hull.length; i++) {
+      const a = hull[i];
+      const b = hull[(i + 1) % hull.length];
+      const ddx = b[0] - a[0];
+      const ddz = b[1] - a[1];
+      const len = Math.hypot(ddx, ddz);
+      if (len < 1e-6) continue;
+      // 外法线（凸包顶点顺序不确定，用「远离质心」定向）
+      let nx = ddz / len;
+      let nz = -ddx / len;
+      const cx0 = (a[0] + b[0]) / 2 - 0;
+      const cz0 = (a[1] + b[1]) / 2 - 0;
+      if (nx * (a[0] - cxOf(hull)) + nz * (a[1] - czOf(hull)) > 0) { nx = -nx; nz = -nz; }
+      void cx0; void cz0;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(len, FLOOR_H, WALL_T), m.wall);
+      wall.position.set((a[0] + b[0]) / 2 + nx * 0.2, y + FLOOR_H / 2, (a[1] + b[1]) / 2 + nz * 0.2);
+      wall.rotation.y = Math.atan2(-ddz, ddx);
+      wall.userData = { kind: 'plan-wall', floor };
+      walls.add(wall);
+    }
+    fg.add(walls);
+
+    // —— 天花板：本层顶面（= 上一层楼板底面），第一人称时打开 ——
+    const ceilingShape = new THREE.Shape();
+    hull.forEach(([wx, wz], i) => (i === 0 ? ceilingShape.moveTo(wx, -wz) : ceilingShape.lineTo(wx, -wz)));
+    ceilingShape.closePath();
+    const ceilingGeo = new THREE.ShapeGeometry(ceilingShape);
+    ceilingGeo.rotateX(Math.PI / 2);
+    const ceiling = new THREE.Mesh(ceilingGeo, m.ceiling);
+    ceiling.position.set(dx, y + FLOOR_H - 0.005, -dz); // 与店铺顶面差 5mm：不露缝也不 z-fighting
+    ceiling.userData = { kind: 'plan-ceiling', floor };
+    ceiling.visible = false;
+    fg.add(ceiling);
+
+    fg.visible = false;
+    group.add(fg);
+    floors.push({ id: floor, index, y, group: fg, walls, ceiling, units, hull, align: off || null });
+  });
+
+  return {
+    group,
+    floors,
+    bounds: { minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ, topY: floors.length * FLOOR_H },
+    hull: convexHull(allHullPts),
+  };
+}
+
+function bboxOf(poly) {
+  const xs = poly.map((p) => p[0]);
+  const zs = poly.map((p) => p[1]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+function cxOf(hull) { return hull.reduce((s, p) => s + p[0], 0) / hull.length; }
+function czOf(hull) { return hull.reduce((s, p) => s + p[1], 0) / hull.length; }
+
+/**
+ * 分层显隐（用户 2026-12-02 规则）：
+ *  - 第三人称看某层：只显示该层（楼板/店铺/围墙），高于该层的一律隐藏
+ *  - 第一人称：同上层 + 打开本层天花板（头顶不露天）
+ *  - 'all'：全部楼层，天花板关闭
+ */
+export function setPlanLayout(model, floorId, { firstPerson = false, all = false } = {}) {
+  const target = model.floors.find((f) => f.id === floorId);
+  for (const f of model.floors) {
+    const on = all ? true : (target ? f.id === target.id : false);
+    f.group.visible = on;
+    f.ceiling.visible = on && !all && firstPerson;
+  }
+  return !!target || all;
+}
+
+/**
+ * 可行走判定：站在本层「楼板覆盖范围内」，且不撞进店铺体块。
+ * margin：与店铺/墙的安全距离（米）。
+ */
+export function isWalkable(model, floorId, x, z, margin = 0.35) {
+  const f = model.floors.find((it) => it.id === floorId);
+  if (!f) return false;
+  // 1) 必须在本层楼板（凸包）内，且离外墙留 margin
+  if (!pointInPolygon(x, z, f.hull)) return false;
+  if (distToPolygon(x, z, f.hull) < margin + WALL_T) return false;
+  for (const u of f.units) {
+    const bb = u.bbox;
+    if (x < bb.x0 - margin || x > bb.x1 + margin || z < bb.z0 - margin || z > bb.z1 + margin) continue;
+    if (pointInPolygon(x, z, u.poly)) return false;
+    // 贴边：按多边形边距再判一次（避免从斜边穿进去）
+    if (distToPolygon(x, z, u.poly) < margin) return false;
+  }
+  return true;
+}
+
+export function distToPolygon(x, z, poly) {
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[j];
+    const [bx, bz] = poly[i];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
+    const px = ax + dx * t;
+    const pz = az + dz * t;
+    const d = Math.hypot(x - px, z - pz);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/** 某层的推荐起步点：面积最大的走廊/空场中心（没有空场就退回凸包质心）。 */
+export function startPointOf(model, floorId) {
+  const f = model.floors.find((it) => it.id === floorId);
+  if (!f) return [0, 0];
+  const cx = cxOf(f.hull);
+  const cz = czOf(f.hull);
+  if (isWalkable(model, floorId, cx, cz, 0.5)) return [cx, cz];
+  // 质心落在店铺里：在凸包内按 1.5m 网格找一个可走点（离店铺多的优先）
+  const bb = bboxOf(f.hull);
+  let best = null;
+  for (let x = bb.x0 + 1; x < bb.x1; x += 1.5) {
+    for (let z = bb.z0 + 1; z < bb.z1; z += 1.5) {
+      if (!isWalkable(model, floorId, x, z, 0.6)) continue;
+      const d = Math.hypot(x - cx, z - cz);
+      if (!best || d < best.d) best = { x, z, d };
+    }
+  }
+  return best ? [best.x, best.z] : [cx, cz];
+}
+
+export function polyArea(poly) {
+  let a = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+  }
+  return a / 2;
+}

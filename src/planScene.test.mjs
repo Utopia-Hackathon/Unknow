@@ -1,0 +1,87 @@
+// 新建模场景的纯函数不变量（C 侧自测，2026-12-02）。
+// three 几何建不了单测，这里锁死尺寸契约、坐标映射与「能不能站」。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  FLOOR_H, SLAB_T, SHOP_H, WALL_T, EYE_H, floorBaseY, planToWorld,
+  convexHull, pointInPolygon, isWalkable, startPointOf,
+} from './planScene.js';
+
+test('尺寸契约: 店铺顶面 = 上一层楼板底面（不留缝不重叠）', () => {
+  assert.equal(FLOOR_H, 4);
+  assert.equal(SLAB_T, 0.3);
+  assert.ok(Math.abs(SLAB_T + SHOP_H - FLOOR_H) < 1e-9, `SLAB_T(${SLAB_T}) + SHOP_H(${SHOP_H}) 必须等于 FLOOR_H(${FLOOR_H})`);
+  assert.ok(EYE_H > 1.5 && EYE_H < 1.8, '人眼高度应在 1.5–1.8m');
+  assert.equal(floorBaseY(0), 0);
+  assert.equal(floorBaseY(3), 12);
+});
+
+test('坐标: plan(x,y) → 世界(x,-y)，与挤出后的几何一致', () => {
+  assert.deepEqual(planToWorld([3, 5]), [3, -5]);
+  assert.deepEqual(planToWorld([-2, 0]), [-2, -0]);
+});
+
+test('凸包: 凹点被剔除，边界点全部在包内或包上', () => {
+  const hull = convexHull([[-2, -2], [2, -2], [2, 2], [-2, 2], [0, 0], [1, 0.4]]);
+  assert.equal(hull.length, 4);
+  for (const [x, z] of hull) assert.ok(Math.abs(x) === 2 && Math.abs(z) === 2);
+});
+
+// 造一个 12×12m 的合成楼层：外墙内 1 个 4×4m 店铺
+function syntheticModel() {
+  const hull = [[-6, -6], [6, -6], [6, 6], [-6, 6]];
+  const shop = [[-2, -2], [2, -2], [2, 2], [-2, 2]];
+  const bbox = (poly) => {
+    const xs = poly.map((q) => q[0]);
+    const zs = poly.map((q) => q[1]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  };
+  return {
+    floors: [{
+      id: 'f1', index: 0, y: 0, hull,
+      units: [{ poly: shop, bbox: bbox(shop) }],
+    }],
+  };
+}
+
+test('可行走: 走廊可站、店铺里不可站、墙边留安全距', () => {
+  const m = syntheticModel();
+  assert.equal(isWalkable(m, 'f1', 4, 4, 0.4), true, '空场可站');
+  assert.equal(isWalkable(m, 'f1', 0, 0, 0.4), false, '店铺里不可站');
+  assert.equal(isWalkable(m, 'f1', 2.2, 0, 0.4), false, '贴店铺边界 0.2m 不可站（margin 0.4）');
+  assert.equal(isWalkable(m, 'f1', 2.6, 0, 0.4), true, '离店铺 0.6m 可站');
+  assert.equal(isWalkable(m, 'f1', 5.9, 0, 0.4), false, '贴外墙不可站');
+  assert.equal(isWalkable(m, 'f1', 20, 0, 0.4), false, '楼板外不可站');
+});
+
+test('起步点: 质心落在店铺里时，能退到可走点', () => {
+  const m = syntheticModel();
+  const [x, z] = startPointOf(m, 'f1');
+  assert.equal(isWalkable(m, 'f1', x, z, 0.5), true, `起步点 (${x},${z}) 必须可站`);
+  assert.ok(Math.hypot(x, z) > 2, '应避开正中的店铺');
+});
+
+test('分层可见性: 展示某层时只显示该层，第一人称才开天花板', async () => {
+  const { setPlanLayout } = await import('./planScene.js');
+  const mk = (id, y) => ({ id, index: y, y, group: { visible: false }, ceiling: { visible: false }, units: [], hull: [] });
+  const model = { floors: [mk('f1', 0), mk('f2', 4), mk('f3', 8)] };
+
+  setPlanLayout(model, 'f2', { firstPerson: false });
+  assert.deepEqual(model.floors.map((f) => f.group.visible), [false, true, false], '第三人称只显示当前层');
+  assert.deepEqual(model.floors.map((f) => f.ceiling.visible), [false, false, false], '第三人称不开天花板');
+
+  setPlanLayout(model, 'f2', { firstPerson: true });
+  assert.equal(model.floors[1].ceiling.visible, true, '第一人称开天花板');
+  assert.equal(model.floors[2].group.visible, false, '高于该层的仍然隐藏');
+
+  setPlanLayout(model, null, { all: true });
+  assert.deepEqual(model.floors.map((f) => f.group.visible), [true, true, true], '全部视图显示所有层');
+  assert.deepEqual(model.floors.map((f) => f.ceiling.visible), [false, false, false], '全部视图不开天花板');
+});
+
+test('点包含: 边界判定与多边形一致（凸包用）', () => {
+  const poly = [[0, 0], [4, 0], [4, 4], [0, 4]];
+  assert.equal(pointInPolygon(2, 2, poly), true);
+  assert.equal(pointInPolygon(-1, 2, poly), false);
+  assert.ok(WALL_T > 0);
+});
