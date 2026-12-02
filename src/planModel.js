@@ -120,7 +120,7 @@ function materials() {
  * @param {{floor:string, plan:object}[]} plans  已按层序（f1 在前）
  * @returns {{group:THREE.Group, floors:object[], hull:number[][], bounds:object}}
  */
-export function buildPlanModel(plans) {
+export function buildPlanModel(plans, { align = null } = {}) {
   const mat = materials();
   const group = new THREE.Group();
   group.userData = { kind: 'plan-model' };
@@ -163,9 +163,14 @@ export function buildPlanModel(plans) {
       }
     }
 
+    // 层间对齐（scripts/plan-align.mjs 的产物）：plan 坐标 (dx,dz) → 世界 (dx, 0, -dz)
+    // 各层 SVG 来源不同、包围盒中心不等于建筑中心，不对齐会错位 2–6m。
+    const off = align?.[floor];
+    if (off) fg.position.set(off.dx || 0, 0, -(off.dz || 0));
+
     fg.visible = false;
     group.add(fg);
-    floors.push({ floor, y: y0, group: fg, units, voids });
+    floors.push({ floor, y: y0, group: fg, units, voids, align: off || null });
   });
 
   // —— 外壳：全部地块的凸包，四面墙 + 顶 ——
@@ -204,12 +209,13 @@ export function buildPlanModel(plans) {
 }
 
 /**
- * 切层：只显示该层；'all' 显示全部层 + 外壳。
- * 单层时把外壳收起（人在楼里），'all' 时壳立起来（外观）。
+ * 切层：只显示该层；'all' 显示全部层。
+ * 外壳默认收起——预览页的目的是核对「每层地块对不对」，壳一立起来就什么都看不见了；
+ * 需要看外观时由调用方显式打开（plan.html 的「外壳」开关）。
  */
-export function setPlanFloor(model, floorId) {
+export function setPlanFloor(model, floorId, { shell = false } = {}) {
   const isAll = floorId === 'all';
   for (const f of model.floors) f.group.visible = isAll || f.floor === floorId;
-  model.shell.visible = isAll;
+  model.shell.visible = !!shell;
   return true;
 }

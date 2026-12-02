@@ -44,58 +44,89 @@ async function loadPlans() {
   return plans;
 }
 
-function focusBounds(b, { all = false } = {}) {
-  const r = Math.max(b.w, b.d) * 0.9 + 12;
-  camera.position.set(r * 0.85, all ? r * 0.8 : b.topY + r * 0.35, r * 0.95);
-  orbit.target.set(0, all ? b.topY * 0.35 : b.topY * 0.25, 0);
+function camFor(b, { all }) {
+  const span = Math.max(b.w, b.d);
+  if (all) {
+    camera.position.set(span * 0.95, b.topY + span * 0.85, span * 1.05);
+    orbit.target.set(0, b.topY * 0.4, 0);
+  } else {
+    camera.position.set(span * 0.62, b.topY + span * 0.62, span * 0.72);
+    orbit.target.set(0, b.topY * 0.2, 0);
+  }
   orbit.update();
 }
 
 async function init() {
   const plans = await loadPlans();
   if (!plans.length) {
-    note.innerHTML = '<b>没有可用的 plan.json</b>：先把每层平面 SVG 放进 data/plans/f&lt;层&gt;/plan.svg，再跑 node scripts/plan-svg.mjs 解析。';
+    note.innerHTML = '<b>没有可用的 plan.json</b>：先把每层平面 SVG 放进 data/plans/f&lt;层&gt;/plan.svg，再跑 node scripts/plan-svg.mjs。';
     return;
   }
-  const model = buildPlanModel(plans);
+  // 层间对齐表（可选）：scripts/plan-align.mjs 生成，缺失就按各层包围盒中心直接叠
+  let align = null;
+  try {
+    const r = await fetch('./data/plans/CALIBRATION.json', { cache: 'no-store' });
+    if (r.ok) align = (await r.json()).floors;
+  } catch { /* 没有对齐表也能跑 */ }
+  const model = buildPlanModel(plans, { align });
   scene.add(model.group);
 
   const stats = planStats(plans);
+  console.info('[plan] 对齐表', align ? '已载入' : '无');
   console.info('[plan] 层统计', JSON.stringify(stats));
-  window.__plan = { model, stats, camera };
+  window.__plan = { model, stats, camera, orbit };
 
-  // 楼层按钮：有 plan.json 的层才出
-  const opts = [{ id: 'all', name: '全部' }, ...plans.map((p) => ({ id: p.floor, name: p.floor.toUpperCase() }))];
   let current = 'all';
-  const buttons = [];
-  for (const o of opts) {
+  let shellOn = false;
+  const floorButtons = [];
+
+  const apply = (id) => {
+    current = id;
+    setPlanFloor(model, id, { shell: shellOn });
+    for (const b of floorButtons) b.classList.toggle('active', b.dataset.f === id);
+    const s = id === 'all' ? null : stats[id];
+    const plan = plans.find((p) => p.floor === id)?.plan;
+    note.innerHTML = id === 'all'
+      ? `全部 ${plans.length} 层｜units ${plans.reduce((a, p) => a + (stats[p.floor]?.unit || 0), 0)}｜`
+        + '几何全部来自 <b>data/plans/f*/plan.json</b>（平面 SVG 描摹），无名字、无贴图。左键旋转，滚轮缩放。'
+      : `<b>${id.toUpperCase()}</b>｜unit ${s?.unit ?? 0}｜void ${s?.void ?? 0}｜${plan?.calibration || ''}｜包围盒 ${plan?.viewBox.w}×${plan?.viewBox.h} m`;
+  };
+
+  const mkBtn = (id, name) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = o.name;
+    b.textContent = name;
+    b.dataset.f = id;
     b.addEventListener('click', () => {
-      current = o.id;
-      setPlanFloor(model, o.id);
-      buttons.forEach((x) => x.classList.toggle('active', x.dataset.f === o.id));
-      if (o.id === 'all') focusBounds(model.bounds, { all: true });
-      else {
-        const f = model.floors.find((x) => x.floor === o.id);
-        camera.position.set(model.bounds.w * 0.7, (f?.y || 0) + FLOOR_H + model.bounds.w * 0.45, model.bounds.d * 0.7);
-        orbit.target.set(0, (f?.y || 0) + 1, 0);
-        orbit.update();
-      }
+      apply(id);
+      camFor(model.bounds, { all: id === 'all' });
     });
-    b.dataset.f = o.id;
     bar.appendChild(b);
-    buttons.push(b);
-  }
+    floorButtons.push(b);
+    return b;
+  };
+
+  mkBtn('all', '全部');
+  for (const p of plans) mkBtn(p.floor, p.floor.toUpperCase());
+
+  // 外壳开关（默认关：看地块；开了看体量闭合）
+  const shellBtn = document.createElement('button');
+  shellBtn.type = 'button';
+  shellBtn.textContent = '外壳：关';
+  shellBtn.addEventListener('click', () => {
+    shellOn = !shellOn;
+    shellBtn.textContent = shellOn ? '外壳：开' : '外壳：关';
+    setPlanFloor(model, current, { shell: shellOn });
+  });
+  bar.appendChild(shellBtn);
+
   const tag = document.createElement('span');
   tag.className = 'tag';
-  tag.textContent = `plan.json × ${plans.length}｜units ${plans.reduce((s, p) => s + (stats[p.floor]?.unit || 0), 0)}｜scale 暂按各层 plan.json`;
+  tag.textContent = `plan.json × ${plans.length}｜层高 ${FLOOR_H}m`;
   bar.appendChild(tag);
 
-  buttons[0].classList.add('active');
-  setPlanFloor(model, 'all');
-  focusBounds(model.bounds, { all: true });
+  apply('all');
+  camFor(model.bounds, { all: true });
 
   const clock = new THREE.Clock();
   function animate() {

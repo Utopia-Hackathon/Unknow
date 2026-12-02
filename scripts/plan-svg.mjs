@@ -31,18 +31,20 @@ const CLASS_DEFAULT = {
 };
 
 function parseArgs(argv) {
-  const o = { svg: null, floor: null, out: null, scale: null, names: false, indexed: false, check: false };
+  const o = { svg: null, floor: null, out: null, scale: null, fitWidth: null, fitArea: null, names: false, indexed: false, check: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--floor') o.floor = argv[++i];
     else if (a === '--out') o.out = argv[++i];
     else if (a === '--scale') o.scale = Number(argv[++i]);
+    else if (a === '--fit-width') o.fitWidth = Number(argv[++i]);
+    else if (a === '--fit-area') o.fitArea = Number(argv[++i]);
     else if (a === '--names') o.names = true;
     else if (a === '--indexed') o.indexed = true;
     else if (a === '--check') o.check = true;
     else if (a === '--strict-names') o.strictNames = true;
     else if (a === '--help' || a === '-h') {
-      console.log('用法: node scripts/plan-svg.mjs <plan.svg> [--floor f1] [--out <plan.json>] [--scale px/m] [--names] [--indexed] [--check]');
+      console.log('用法: node scripts/plan-svg.mjs <plan.svg> [--floor f1] [--out <plan.json>] [--scale px/m | --fit-width m | --fit-area m2] [--names] [--indexed] [--check]');
       process.exit(0);
     } else if (!a.startsWith('--') && !o.svg) o.svg = a;
     else { console.error('未知参数：', a); process.exit(1); }
@@ -142,13 +144,11 @@ function touchesBorder(pts, viewBox, tol = 2) {
   ));
 }
 
-function buildPlan(svgText, { floor, scale }) {
+function buildPlan(svgText, { floor, scale, fitWidth, fitArea }) {
   const { viewBox, groups } = parseSvg(svgText);
-  // 换算：scale 给了就把 px 除成米（y 仍向下，原点=画布左上；建模时再转）。
-  // 只允许经过 toM 一次——历史上 conv 与 convR 各除过一次，出过 /scale² 的错。
-  const toM = (v) => (scale ? Math.round((v / scale) * 1000) / 1000 : Math.round(v * 10) / 10);
-  const mapM = (p) => [toM(p[0]), toM(p[1])];
-  const blocks = [];
+
+  // —— 第一遍：按 SVG 像素原样收集（不做任何换算）——
+  const raw = [];
   const outside = [];
   let n = 0; // unit 编号
   let w = 0; // void 编号
@@ -165,52 +165,105 @@ function buildPlan(svgText, { floor, scale }) {
       if (kind === 'void') {
         if (touchesBorder(outer, viewBox)) { outside.push(outer); continue; }
         w += 1;
-        const id = `w${String(w).padStart(3, '0')}`;
-        const bb = bbox(outer);
-        const c = centroid(outer);
-        blocks.push({
-          id,
-          kind: 'void',
-          fill: g.fill,
+        raw.push({
+          id: `w${String(w).padStart(3, '0')}`, kind: 'void', fill: g.fill,
           areaPx: Math.round(Math.abs(shoelace(outer)) * 10) / 10,
-          bbox: { x0: toM(bb.x0), y0: toM(bb.y0), x1: toM(bb.x1), y1: toM(bb.y1) },
-          centroid: mapM(c),
-          outer: outer.map(mapM),
-          holes: holes.map((h) => h.map(mapM)),
+          outer, holes,
         });
         continue;
       }
       n += 1;
-      const id = `b${String(n).padStart(3, '0')}`;
       const area = Math.abs(shoelace(outer)) - holes.reduce((s, h) => s + Math.abs(shoelace(h)), 0);
-      const bb = bbox(outer);
-      const c = centroid(outer);
-      blocks.push({
-        id,
-        kind,
-        fill: g.fill,
+      raw.push({
+        id: `b${String(n).padStart(3, '0')}`, kind, fill: g.fill,
         areaPx: Math.round(area * 10) / 10,
-        bbox: { x0: toM(bb.x0), y0: toM(bb.y0), x1: toM(bb.x1), y1: toM(bb.y1) },
-        centroid: mapM(c),
-        outer: outer.map(mapM),
-        holes: holes.map((h) => h.map(mapM)),
+        outer, holes,
       });
     }
   }
+
+  // —— 第二遍：统一仿射——px → 米（可选） + 以地块外接框中心为原点 ——
+  // scale     给定时按 px/m 直接换算（f1 样例：12）
+  // fitWidth  给定时按「地块外接框宽 = fitWidth 米」求比例（各层原图归一到 1000px 宽，px/m 不一致）
+  // fitArea   给定时按「外接框面积 = fitArea ㎡」等比分校（同一栋楼各层视为等面积楼板）
+  // 变换只做一次（历史上 conv/convR 各除过一次 scale，出过 /scale² 的错）。
+  const xs = raw.flatMap((b) => b.outer.map((p) => p[0]));
+  const ys = raw.flatMap((b) => b.outer.map((p) => p[1]));
+  const bx0 = Math.min(...xs); const bx1 = Math.max(...xs);
+  const by0 = Math.min(...ys); const by1 = Math.max(...ys);
+  const bw = bx1 - bx0; const bh = by1 - by0;
+  const cx = (bx0 + bx1) / 2; const cy = (by0 + by1) / 2;
+
+  let s = 1;              // px → 米
+  let how = 'none';
+  if (fitArea) { s = Math.sqrt(fitArea / (bw * bh)); how = `area:${fitArea}m2`; }
+  else if (fitWidth) { s = fitWidth / bw; how = `width:${fitWidth}m`; }
+  else if (scale) { s = 1 / scale; how = `scale:${scale}px/m`; }
+  const pxPerMeter = s === 1 ? null : Math.round((1 / s) * 1000) / 1000;
+
+  const r = (v) => Math.round(v * 1000) / 1000;
+  const tf = (p) => [r((p[0] - cx) * s), r((p[1] - cy) * s)];
+  const blocks = raw.map((b) => {
+    const bb = bbox(b.outer);
+    return {
+      id: b.id,
+      kind: b.kind,
+      fill: b.fill,
+      // 面积随比例平方缩放；保留 1 位小数
+      areaPx: Math.round(b.areaPx * s * s * 10) / 10,
+      bbox: { x0: r((bb.x0 - cx) * s), y0: r((bb.y0 - cy) * s), x1: r((bb.x1 - cx) * s), y1: r((bb.y1 - cy) * s) },
+      centroid: tf(centroid(b.outer)),
+      outer: b.outer.map(tf),
+      holes: b.holes.map((h) => h.map(tf)),
+    };
+  });
+
+  // —— 离群碎块清理（描摹会把图例/指北针/标注框当小地块）——
+  // 保守规则：面积 < 12㎡ 且离最近地块 > 4m 才算残留；正常小铺位/岛柜不会被误删。
+  // 删掉的进 plan.artifacts 留档，不静默丢。
+  const artifacts = [];
+  const kept = [];
+  for (const b of blocks) {
+    let nn = Infinity;
+    for (const o of blocks) {
+      if (o === b) continue;
+      for (const p1 of b.outer) {
+        for (const p2 of o.outer) {
+          const d = Math.hypot(p1[0] - p2[0], p1[1] - p2[1]);
+          if (d < nn) nn = d;
+        }
+      }
+      if (nn <= 4) break;
+    }
+    const bw = b.bbox.x1 - b.bbox.x0;
+    const bh = b.bbox.y1 - b.bbox.y0;
+    const thin = Math.min(bw, bh) < 0.8;           // 描摹在相邻色块之间留下的细线，真铺位不会这么窄
+    const stray = b.areaPx < 12 && nn > 4;          // 图例/指北针/标注框
+    if (thin || stray) {
+      artifacts.push({
+        id: b.id, kind: b.kind, area: b.areaPx,
+        nearest: Math.round(nn * 10) / 10,
+        reason: thin ? 'thin(<0.8m)' : 'stray(<12㎡ & >4m)',
+      });
+    } else kept.push(b);
+  }
+
+  const W = bw * s; const H = bh * s;
+  const meters = s !== 1;
   const plan = {
     floor,
     source: 'svg-plan',
     generatedAt: new Date().toISOString(),
-    viewBox: scale
-      ? { x: toM(viewBox.x), y: toM(viewBox.y), w: toM(viewBox.w), h: toM(viewBox.h) }
-      : viewBox,
-    coordinate: scale ? 'meters' : 'svg-px',
-    scale: scale || null, // px per meter
-    note: scale
-      ? `坐标单位=米（SVG像素/${scale}）；y 向下、原点=画布左上（SVG 口径），建模时再转 y-up`
-      : '坐标=SVG 像素（未标定）；建模前需标定 scale（px/m）',
+    viewBox: meters ? { x: r(-W / 2), y: r(-H / 2), w: r(W), h: r(H) } : viewBox,
+    coordinate: meters ? 'meters' : 'svg-px',
+    scale: pxPerMeter,
+    calibration: how,
     outsideCount: outside.length,
-    blocks,
+    artifacts,
+    note: meters
+      ? `米制；原点=地块外接框中心（包围盒 ${W.toFixed(1)}×${H.toFixed(1)}m，比例 ${how}）；y 向下（SVG 口径），建模时转 y-up`
+      : '坐标=SVG 像素（未标定）；建模前需 --scale / --fit-width / --fit-area',
+    blocks: kept,
   };
   return plan;
 }
@@ -294,13 +347,14 @@ function main() {
   if (!o.svg || !existsSync(o.svg)) { console.error('SVG 不存在：', o.svg); process.exit(1); }
   const floor = o.floor || basename(o.svg).replace(/\.svg$/i, '');
   const out = o.out || join('data', 'plans', floor, 'plan.json');
-  const plan = buildPlan(readFileSync(o.svg, 'utf8'), { floor, scale: o.scale });
+  const plan = buildPlan(readFileSync(o.svg, 'utf8'), { floor, scale: o.scale, fitWidth: o.fitWidth, fitArea: o.fitArea });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(plan, null, 1));
 
   const byKind = {};
   for (const b of plan.blocks) byKind[b.kind] = (byKind[b.kind] || 0) + 1;
-  console.log(`plan.json → ${out}：${plan.blocks.length} 块 ${JSON.stringify(byKind)}｜坐标 ${plan.coordinate}${plan.scale ? ` ${plan.scale}px/m` : ''}`);
+  if (plan.artifacts.length) console.log(`  清理离群碎块 ${plan.artifacts.length} 块：${plan.artifacts.map((a) => a.id + '(' + a.area + '㎡)').join(' ')}`);
+  console.log(`plan.json → ${out}：${plan.blocks.length} 块 ${JSON.stringify(byKind)}｜${plan.coordinate}${plan.calibration !== 'none' ? ` (${plan.calibration})` : ''}｜包围盒 ${plan.viewBox.w}×${plan.viewBox.h}`);
 
   if (o.names) writeNamesTemplate(plan, join(dirname(out), 'names.json'));
   if (o.indexed) writeIndexedSvg(plan, join(dirname(out), 'plan-indexed.svg'));

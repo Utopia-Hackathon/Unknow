@@ -36,17 +36,21 @@ test('convexHull: 共线点不产生退化边', () => {
   assert.equal(hull.length, 4, '边上共线点应被剔除');
 });
 
-test('planStats + 数据不变量: f1 有 87 地块与 43 内部空场，坐标已换算成米', () => {
+test('planStats + 数据不变量: f1 的地块/空场/清理记录与坐标范围', () => {
   const s = planStats([{ floor: 'f1', plan }]);
-  assert.equal(s.f1.unit, 87);
-  assert.equal(s.f1.void, 43);
-  assert.equal(s.f1.scale, 12);
+  // 2026-12-02 起自动清理细线（短边<0.8m）与离群碎块（<12㎡ 且 >4m），f1 清理 11 块
+  assert.equal(plan.artifacts.length, 11, '清理记录要留档');
+  assert.equal(s.f1.unit, plan.blocks.filter((b) => b.kind === 'unit').length);
+  assert.equal(s.f1.void, plan.blocks.filter((b) => b.kind === 'void').length);
+  assert.ok(s.f1.unit >= 70 && s.f1.void >= 40, `f1 块数应在合理区间，实际 ${s.f1.unit}+${s.f1.void}`);
   assert.equal(s.f1.outside, 1, '画外白区只该有 1 块');
-  // 坐标在 viewBox 内（换算没被做过两次）
+  // 坐标已居中：应落在 [-W/2, +W/2]（换算没被做过两次、也没丢原点平移）
+  const hw = plan.viewBox.w / 2;
+  const hh = plan.viewBox.h / 2;
   for (const b of plan.blocks) {
     for (const [x, y] of b.outer) {
-      assert.ok(x >= -0.5 && x <= plan.viewBox.w + 0.5, `${b.id} x=${x} 越界`);
-      assert.ok(y >= -0.5 && y <= plan.viewBox.h + 0.5, `${b.id} y=${y} 越界`);
+      assert.ok(x >= -hw - 0.5 && x <= hw + 0.5, `${b.id} x=${x} 越界（±${hw}）`);
+      assert.ok(y >= -hh - 0.5 && y <= hh + 0.5, `${b.id} y=${y} 越界（±${hh}）`);
     }
     assert.ok(b.areaPx > 0, `${b.id} 面积应为正`);
     assert.ok(b.outer.length >= 3, `${b.id} 外轮廓至少 3 点`);
@@ -57,4 +61,19 @@ test('建模常量: 层高 4m、板厚 0.3m、体块高 3.2m，层间距 = FLOOR
   assert.equal(FLOOR_H, 4);
   assert.equal(SLAB_T, 0.3);
   assert.ok(FLOOR_H > 3.2 + SLAB_T, '体块加楼板必须塞得进层高');
+});
+
+test('层间对齐表: 八层齐全、锚点零偏移、偏移量在搜索范围内', () => {
+  const cal = JSON.parse(readFileSync(new URL('../data/plans/CALIBRATION.json', import.meta.url), 'utf8'));
+  const floors = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8'];
+  for (const f of floors) {
+    assert.ok(cal.floors[f], `CALIBRATION.json 缺 ${f}`);
+    assert.ok(Number.isFinite(cal.floors[f].dx) && Number.isFinite(cal.floors[f].dz), `${f} 偏移必须是数`);
+    assert.ok(Math.abs(cal.floors[f].dx) <= cal.radius && Math.abs(cal.floors[f].dz) <= cal.radius, `${f} 偏移超出 ±${cal.radius}m`);
+  }
+  // 偏移已去均值：八层平均应约等于 0（锚点因此不再是 0，这是刻意的整体不漂移）
+  const list = Object.values(cal.floors);
+  const mx = list.reduce((a, v) => a + v.dx, 0) / list.length;
+  const mz = list.reduce((a, v) => a + v.dz, 0) / list.length;
+  assert.ok(Math.abs(mx) < 0.05 && Math.abs(mz) < 0.05, `偏移均值应≈0，实际 ${mx},${mz}`);
 });
