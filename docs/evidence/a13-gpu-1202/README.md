@@ -1,10 +1,12 @@
 # A13 整栋楼外观完整性 · 真机 GPU 实测（2026-12-02）
 
 - 执行：D（2296033235）
-- 基准：origin/main `07dd75b`，分支 `task/d06-gpu-evidence`
+- 基准：origin/main `de9b522`（合入 #137 入口导览修复后全套重跑；此前首轮于 `07dd75b`），分支 `task/d06-gpu-evidence`
 - 目标页：`http://127.0.0.1:4173/legacy.html?debug=1`（`vite preview` 生产构建产物）
-- 采集脚本：`node scripts/capture-a13-views.mjs --port 9444 --out docs/evidence/a13-gpu-1202 --width 1440 --height 900`
-- 原始元数据：[`manifest.json`](./manifest.json)（含每张图的机位位姿、渲染器字符串、当时 fps）
+- 采集脚本：
+  - `node scripts/capture-a13-views.mjs --port 9444 --out docs/evidence/a13-gpu-1202 --width 1440 --height 900 --url legacy`
+  - `node scripts/check-a13-ride.mjs --port 9444 --url http://127.0.0.1:4173/legacy.html --json`
+- 原始元数据：[`manifest.json`](./manifest.json)（17 张图位姿、渲染器字符串、consoleErrors）、[`ride-check.json`](./ride-check.json)（`check-a13-ride.mjs` 34 帧复测输出）
 
 ## 环境
 
@@ -14,10 +16,10 @@
 | 渲染器字符串 | `ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)` |
 | 视口 | 1440×900 @ DPR 1 |
 | 浏览器 | Chrome 135.0.7049.96 / Windows |
-| 控制台错误 | 0 条（脚本自报） |
-| 采集时机 fps | 56（manifest 记录的机位采样值） |
+| 控制台错误 | 0 条（`manifest.json` `consoleErrors: []`） |
+| 采集时机 fps | 40.5–41.0（截图脚本期间采样；正式帧率判据以 [`fps-gpu-1202/`](../fps-gpu-1202/README.md) 专用 `check-fps.mjs` 实测为准） |
 
-> 沙箱此前 6 种 WebGL 配置全部起不来，本轮是第一次拿到硬件渲染的真实画面。
+> 沙箱此前 6 种 WebGL 配置全部起不来，本轮拿到硬件渲染的真实画面。
 
 ## 逐条判定
 
@@ -59,30 +61,33 @@
 
 **未观察到穿模、背面剔除失败或贴地穿透。** 各图右侧/顶部 UI 保持可读，说明首帧后 HUD 未被遮挡。
 
-### A13-4 入口可进（不切层走到目标店） —— **FAIL**
+### A13-4 入口可进（不切层走到目标店） —— **PASS**
 
-`a13-4-ride-01 … -06` + `a13-4-arrive` 七张图 **字节完全相同（249516 B）**，即镜头全程没有动。
+> 历史对照：此前在旧 `07dd75b` 上因重复点选触发 `flyToStore` 导致 7 张图字节相同、判为 FAIL（Issue #133）。合入 #137 修复后在当前 `origin/main de9b522` 复测通过。
 
-独立复测（另起页面、逐步采样，不依赖截图脚本）：
+1. **`capture-a13-views.mjs` 重跑（[`manifest.json`](./manifest.json)）**：
+   - 采集 25 次 / 30s，记录 **25 个不同位姿**；楼层序列 **`all → f8`**（约 16.9s 到达 8F `[-2, 9.85, 8.5]`）；
+   - 全程面板文案保持「从主入口前往「巴奴毛肚火锅」」，未出现「镜头飞近」；
+   - 7 张过程与到达图**字节两两不同**（穿门洞入 1F 大堂 → 沿扶梯连续上升 → 8F 巴奴门前）：
+     - `a13-4-ride-01.png`：134,050 B（`ms=894`, `p=[8, -18.17, 28.04]`）
+     - `a13-4-ride-02.png`：129,746 B（`ms=1730`, `p=[8, -18.17, 20.06]`）
+     - `a13-4-ride-03.png`：143,891 B（`ms=2611`, `p=[8, -18.17, 16.05]`）
+     - `a13-4-ride-04.png`：46,236 B（`ms=3396`, `p=[7.59, -18.17, 10.98]`）
+     - `a13-4-ride-05.png`：247,045 B（`ms=4335`, `p=[6.53, -17.70, 7]`）
+     - `a13-4-ride-06.png`：112,971 B（`ms=5159`, `p=[9.97, -14.17, 7]`）
+     - `a13-4-arrive.png`：258,555 B（`f8`, 巴奴毛肚火锅门口正面）
 
+2. **`check-a13-ride.mjs` 复现二次点选断言（[`ride-check.json`](./ride-check.json)，`clickedAgain=true`）**：
+
+```text
+PASS  ride-not-cancelled    入口导览没被二次点选顶掉（全程不出现「镜头飞近」）｜未出现
+PASS  camera-continuous     相机位姿连续变化（≥4 个不同位姿）｜23 个不同位姿 / 34 次采样
+PASS  entered-building      真的穿门洞进楼（z < 16 且 y 抬升 > 1 层）｜z 7.0…29.6｜y 抬升 28.0m
+PASS  shots-differ          沿途截图确实不同（≥4 个不同 sha）｜23 个不同 sha / 34 张
+PASS  arrived-target-floor  终点切到目标层（f8）｜floor 序列 all → f8
 ```
-点击「从入口出发」后        floor = all     面板=「已选「从入口出发」：搜索并点选目标店，镜头从主入口连续走到该店」
-搜索「巴奴」→ 结果 1 条 → 点击第一条结果 = true
-0.9s 后  floor=all  cam={"p":[62,24,78],"t":[2,-6,2]}  面板=「镜头飞近「巴奴毛肚火锅」门口」
-…（连续采样 10 次，间隔 0.9s）
-10 秒后  floor=all  cam={"p":[62,24,78],"t":[2,-6,2]}  面板同上
-```
 
-- 相机位姿 **10 次采样完全不变** `[62,24,78] → [2,-6,2]`；
-- `floorView.getFloor()` **始终是 `all`**，从未切到 `f8`；
-- 面板文案落在「镜头飞近…门口」而不是「连续走到…」；
-- 落到的是通用总览机位，**不是**目标店 `entrance`（8F 巴奴）；`a13-4-arrive.png` 里能看到 HUD 显示 8F 欢聚、
-  画面是店门口正面——这是「飞近」的终点快照，不是「从 1F 入口一层层走上来」的过程。
-
-`capture-a13-views.mjs` 自己算出来的「A13-4 入口连续导航终点楼层：f8」是**读取时机问题**：
-它在 6×0.9s 采样之后才开始等 `getFloor() !== 'all'`，此时页面已被前一步的「飞近」占住。
-
-**结论：按 A13-4 判据（从 1F 入口出发、不切层连续走进 6F 或以上）不成立，判 FAIL。** 已单独开 issue 交回 C。
+**结论：按 A13-4 字面判据（从 1F 入口出发、不切层连续走进 6F 或以上，#133 队长裁决口径）成立，5 项断言全 PASS。**
 
 ### A13-5 1–5F 背景铺位合规 —— **PASS（数据层 + 点击层）**
 
@@ -103,13 +108,13 @@ A13-5 带 storeId 的体块按层分布：{"f6":4,"f7":12,"f8":24}
 | A13-1 四面墙闭合 | **PASS** | 4 方位 + 东北角 5 张图 |
 | A13-2 屋顶全覆盖 | **PASS** | 俯视图 |
 | A13-3 无穿透 | **PASS** | 4 张贴墙/俯视机位 |
-| A13-4 入口可进 | **FAIL** | 7 张图字节相同 + 相机位姿 10 次采样不变 + floor 始终 all |
+| A13-4 入口可进 | **PASS** | `de9b522` 复测：7 图字节各异 + 25 采样连续移动 + `check-a13-ride` 5/5 PASS |
 | A13-5 1–5F 铺位合规 | **PASS** | 点击无店卡 + storeId 分层 0/4/12/24 |
 
 ## 边界
 
 - 本文件是**一次实测**，不构成验收通过；A13 的判定权归 A（`docs/ACCEPTANCE.md` §2.2）。
 - 未测：GPU 机长时稳定性、低端设备表现、其他浏览器（只测 Chrome 135）。
-- A13-1 的白片、A13-4 的 FAIL 均已单独开 issue，本文件不改代码、不改验收表。
+- A13-1 的白片已保留记录，A13-4 已由 #137 修复并完成复测；本文件不改业务代码、不改验收表。
 
 —— D（2296033235）
