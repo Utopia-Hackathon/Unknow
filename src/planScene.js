@@ -20,6 +20,8 @@ export const FLOOR_H = 4;
 export const SLAB_T = 0.3;
 export const SHOP_H = FLOOR_H - SLAB_T; // 3.7：顶到上一层楼板底面
 export const WALL_T = 0.4;
+// void（白区）含义二选一：小块 = 走廊（铺地板、可走），大块 = 中庭/空地（开洞、不铺）
+export const VOID_HOLE_MIN = 60; // m²
 export const EYE_H = 1.65;
 
 export function floorBaseY(index) {
@@ -116,6 +118,8 @@ function mats() {
   MATS.shopB = new THREE.MeshStandardMaterial({ color: 0x8b94a6, roughness: 0.9 });
   MATS.wall = new THREE.MeshStandardMaterial({ color: 0xd9d5cc, roughness: 0.92, side: THREE.DoubleSide });
   MATS.ceiling = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.95, side: THREE.DoubleSide });
+  MATS.ledge = new THREE.MeshStandardMaterial({ color: 0x6f7683, roughness: 0.95, side: THREE.DoubleSide });
+  MATS.ledge = new THREE.MeshStandardMaterial({ color: 0x6f7683, roughness: 0.95, side: THREE.DoubleSide });
   return MATS;
 }
 
@@ -169,6 +173,20 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     if (allHullPts.every(([x, z]) => pointInPolygon(x, z, cand))) { commonHull = cand; break; }
   }
 
+  // 每层自己的轮廓（平滑 + 外扩到包住本层地块）：地板贴着本层走，
+  // 不再套用 8 层总包络（否则小楼层会多出一大圈空白）。
+  function tightHull(pts) {
+    const raw = convexHull(pts);
+    const base = smoothPolygon(raw, 2);
+    const cx0 = base.reduce((a, p) => a + p[0], 0) / base.length;
+    const cz0 = base.reduce((a, p) => a + p[1], 0) / base.length;
+    for (let k = 1; k <= 1.061; k += 0.005) {
+      const cand = base.map(([x, z]) => [cx0 + (x - cx0) * k, cz0 + (z - cz0) * k]);
+      if (pts.every(([x, z]) => pointInPolygon(x, z, cand))) return cand;
+    }
+    return raw;
+  }
+
   plans.forEach(({ floor, plan }, index) => {
     const y = floorBaseY(index);
     const fg = new THREE.Group();
@@ -180,19 +198,53 @@ export function buildPlanFloors(plans, { align = null } = {}) {
 
     const blocks = plan.blocks;
     const units = [];
-    const hull = commonHull;
+    const hull = tightHull(perFloorPts[index]); // 地板/天花板贴本层（外壳另用 commonHull）
 
-    // —— 整层地板：一个连续楼板（凸包轮廓），不再是「按地块拼」——
-    // 用户 2026-12-02 要求「为每一层添加地板」，拼块会在地块之间留下洞。
-    // 中庭暂不开洞（void 目前只分「走廊/中庭」一类，没有语义区分，见 docs/MODEL_REPLACE.md §5）。
+    // —— 地板：按地块铺，不再铺满整个凸包 ——
+    // 用户 2026-12-02：「按平面建模，不要空白这么多」。凸包会把图上的大块白区（中庭/空地）
+    // 也铺成地板，看着就是一片空白；这里按地块走：
+    //   unit        → 铺地板 + 起体块
+    //   void 小块   → 铺地板（走廊，可走）
+    //   void 大块   → 开洞（中庭/空地，不铺、不可走）
+    // 地板 = 本层轮廓 − 大 void（中庭/空地开洞）
+    let holes = 0;
+    const holesPoly = [];
     const slabShape = new THREE.Shape();
-    // hull 存的是世界 (x, -plan.y)；形状要用 plan 坐标（y = -worldZ）
     hull.forEach(([wx, wz], i) => (i === 0 ? slabShape.moveTo(wx, -wz) : slabShape.lineTo(wx, -wz)));
     slabShape.closePath();
+    for (const b of blocks) {
+      if (b.kind !== 'void' || b.areaPx <= VOID_HOLE_MIN) continue;
+      holes += 1;
+      const world = b.outer.map(([px, py]) => { const [wx, wz] = planToWorld([px, py]); return [wx + dx, wz - dz]; });
+      holesPoly.push(world);
+      const hole = new THREE.Path();
+      world.forEach(([wx, wz], i) => (i === 0 ? hole.moveTo(wx, -wz) : hole.lineTo(wx, -wz)));
+      hole.closePath();
+      slabShape.holes.push(hole);
+    }
     const slab = new THREE.Mesh(extrude(slabShape, SLAB_T), m.slab);
     slab.position.set(0, y, 0);
     slab.userData = { kind: 'plan-slab', floor };
     fg.add(slab);
+
+    // —— 裙板：本层地板与统一外壳之间那圈空隙 ——
+    // 外壳是 8 层总包络，小一点的楼层会露出一圈黑边。补一块低 8cm 的暗色板，
+    // 读作「下沉的地面」，既不是空，也不假装能走（行走判定仍按本层地板）。
+    const ledgeShape = new THREE.Shape();
+    commonHull.forEach(([wx, wz], i) => (i === 0 ? ledgeShape.moveTo(wx, -wz) : ledgeShape.lineTo(wx, -wz)));
+    ledgeShape.closePath();
+    for (const h of holesPoly) {
+      const path = new THREE.Path();
+      h.forEach(([wx, wz], i) => (i === 0 ? path.moveTo(wx, -wz) : path.lineTo(wx, -wz)));
+      path.closePath();
+      ledgeShape.holes.push(path);
+    }
+    const ledge = new THREE.Mesh(extrude(ledgeShape, SLAB_T), m.ledge);
+    ledge.position.set(0, y - 0.08, 0);
+    ledge.userData = { kind: 'plan-ledge', floor };
+    fg.add(ledge);
+
+
 
     // —— 店铺体块：unit 地块，顶面 = 上一层楼板底面 ——
     for (const b of blocks) {
@@ -206,9 +258,22 @@ export function buildPlanFloors(plans, { align = null } = {}) {
       units.push({ poly: world, bbox: bboxOf(world) });
     }
     // —— 天花板：本层顶面（= 上一层楼板底面），第一人称时打开 ——
+    // 形状跟着「本层地板」走（凸包挖掉大 void），否则抬头会看到一块盖住中庭的平板。
     const ceilingShape = new THREE.Shape();
     hull.forEach(([wx, wz], i) => (i === 0 ? ceilingShape.moveTo(wx, -wz) : ceilingShape.lineTo(wx, -wz)));
     ceilingShape.closePath();
+    for (const b of blocks) {
+      if (b.kind !== 'void' || b.areaPx <= VOID_HOLE_MIN) continue;
+      const hole = new THREE.Path();
+      b.outer.forEach(([px, py], i) => {
+        const [wx, wz] = planToWorld([px, py]);
+        // shape 的 y 用 plan.y：world z = -plan.y → plan.y = -(wz - dz)
+        if (i === 0) hole.moveTo(wx + dx, -(wz - dz));
+        else hole.lineTo(wx + dx, -(wz - dz));
+      });
+      hole.closePath();
+      ceilingShape.holes.push(hole);
+    }
     const ceilingGeo = new THREE.ShapeGeometry(ceilingShape);
     ceilingGeo.rotateX(Math.PI / 2);
     const ceiling = new THREE.Mesh(ceilingGeo, m.ceiling);
@@ -219,7 +284,7 @@ export function buildPlanFloors(plans, { align = null } = {}) {
 
     fg.visible = false;
     group.add(fg);
-    floors.push({ id: floor, index, y, group: fg, ceiling, units, hull, align: off || null });
+    floors.push({ id: floor, index, y, group: fg, ceiling, units, hull, align: off || null, holes, holesPoly });
   });
 
   // —— 整体外壳（用户 2026-12-02：外壳要「一个光滑的整体」）——
@@ -318,9 +383,14 @@ export function setPlanLayout(model, floorId, { firstPerson = false, all = false
 export function isWalkable(model, floorId, x, z, margin = 0.35) {
   const f = model.floors.find((it) => it.id === floorId);
   if (!f) return false;
-  // 1) 必须在本层楼板（凸包）内，且离外墙留 margin
+  // 1) 必须在外壳轮廓内，且离外墙留 margin
   if (!pointInPolygon(x, z, f.hull)) return false;
   if (distToPolygon(x, z, f.hull) < margin + WALL_T) return false;
+  // 2) 不能站在开洞的 void（中庭/空地）上——那里没有地板
+  for (const h of f.holesPoly || []) {
+    if (pointInPolygon(x, z, h)) return false;
+    if (distToPolygon(x, z, h) < margin) return false;
+  }
   for (const u of f.units) {
     const bb = u.bbox;
     if (x < bb.x0 - margin || x > bb.x1 + margin || z < bb.z0 - margin || z > bb.z1 + margin) continue;
