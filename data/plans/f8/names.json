@@ -1,96 +1,97 @@
 {
   "floor": "f8",
-  "note": "f8 样板（12-02）。结构性分类：w* 为走廊/中庭。店名 6 处：b003/b009/b011/b032/b002 + 已注，全部按「北侧中庭 w001 / 南侧椭圆中庭 w002」两个锚点的相对方位目视判读，均标待复核；其余 36 块保持 unknown——源平面与导航屏非同一绘制（相似变换后 IoU 0.10–0.27），逐块迁移会编造。",
+  "note": "f8 样板（12-02）。店名依据用户手写标注（annotated.jpg），21 块已命名（shop 20 + core 1：洗漱间）。注意：w003/w004/w012/w013 虽为灰蓝色，实为铺位（好彩猪肚鸡/费大厨/极拉图/米村拌饭），已改 kind=shop。两处标注无对应块：「巴奴」（南侧边缘）、「山缓缓」（b002 下方那块），待补块或确认。其余 36 块保持 unknown。",
   "blocks": {
     "w001": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w002": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w003": {
-      "name": null,
+      "name": "好彩猪肚鸡",
       "photo": null,
-      "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "w004": {
-      "name": null,
+      "name": "费大厨",
       "photo": null,
-      "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "w005": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w006": {
-      "name": null,
+      "name": "洗漱间",
       "photo": null,
-      "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "kind": "core",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）；公共服务设施"
     },
     "w007": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w008": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w009": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w010": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w011": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w012": {
-      "name": null,
+      "name": "极拉图",
       "photo": null,
-      "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）；铺位号取自导览屏",
+      "unitNo": "L8-S24"
     },
     "w013": {
-      "name": null,
+      "name": "米村拌饭",
       "photo": null,
-      "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "w014": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "w015": {
       "name": null,
       "photo": null,
       "kind": "corridor",
-      "note": "走廊/中庭（源图灰蓝空场，非铺位）"
+      "note": "走廊/中庭（未标注，按源图灰蓝空场计）"
     },
     "b001": {
       "name": null,
@@ -102,19 +103,19 @@
       "name": "朴饱饱",
       "photo": null,
       "kind": "shop",
-      "note": "按两中庭锚点目视：南侧椭圆中庭东南，与导览屏「朴饱饱」位置一致；东侧相邻为山缓缓，源图未分界，待复核"
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b003": {
       "name": "南京大牌档",
       "photo": null,
       "kind": "shop",
-      "note": "按两中庭锚点目视：北侧中庭以东大块，与导览屏「南京大牌档」位置一致；待复核"
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b004": {
-      "name": null,
+      "name": "曼玉",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b005": {
       "name": null,
@@ -135,47 +136,49 @@
       "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b008": {
-      "name": null,
+      "name": "大树餐厅",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b009": {
       "name": "那时新疆",
       "photo": null,
       "kind": "shop",
-      "note": "按两中庭锚点相对方位判读：位于南侧椭圆中庭以西，与导览屏「那时新疆」位置一致；待 A 对照导览牌复核"
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b010": {
-      "name": null,
+      "name": "胖哥俩",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）；铺位号取自导览屏",
+      "unitNo": "L8-S7A"
     },
     "b011": {
       "name": "太二酸菜鱼",
       "photo": null,
       "kind": "shop",
-      "note": "按两中庭锚点目视：北侧中庭以南大块，与导览屏「太二酸菜鱼」位置一致；该块可能含相邻铺位（源图未分界），待复核",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）；铺位号取自导览屏",
       "unitNo": "L809A"
     },
     "b012": {
-      "name": null,
+      "name": "果雨吧",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）；铺位号取自导览屏",
+      "unitNo": "L809B"
     },
     "b013": {
-      "name": null,
+      "name": "花千代",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b014": {
-      "name": null,
+      "name": "胡子大厨",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b015": {
       "name": null,
@@ -184,16 +187,17 @@
       "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b016": {
-      "name": null,
+      "name": "兰湘子",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）；铺位号取自导览屏",
+      "unitNo": "L8-S3"
     },
     "b017": {
-      "name": null,
+      "name": "凤生仔·顺德干蒸菜",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b018": {
       "name": null,
@@ -202,10 +206,10 @@
       "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b019": {
-      "name": null,
+      "name": "王繁星面馆",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b020": {
       "name": null,
@@ -220,16 +224,16 @@
       "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b022": {
-      "name": null,
+      "name": "太子浓心",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b023": {
-      "name": null,
+      "name": "鲜芋仙",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b024": {
       "name": null,
@@ -308,7 +312,7 @@
       "name": null,
       "photo": null,
       "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "note": "手写标注不可辨（疑为「XX菌菇鸡汤饭」），未录名，待人工确认"
     },
     "b037": {
       "name": null,
@@ -329,10 +333,10 @@
       "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
     },
     "b040": {
-      "name": null,
+      "name": "沪上阿姨",
       "photo": null,
-      "kind": "unknown",
-      "note": "待核：源图为无标注平面，与导航屏/导览牌非同一绘制，无法按位置迁移店名"
+      "kind": "shop",
+      "note": "依据：用户 2026-12-02 在平面图上手写标注（docs/evidence/f8-naming-1202/annotated.jpg）"
     },
     "b041": {
       "name": null,
