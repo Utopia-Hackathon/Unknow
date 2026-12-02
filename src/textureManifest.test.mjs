@@ -25,10 +25,20 @@ test('每条 file 为 null 或安全相对路径', () => {
 
 test('CGV 已切现场门头，麻布走 promo 效果图', () => {
   // 11-29 现场拍到 CGV 灯箱后，s10 从「文字招牌降级」切为真门头；缺图时仍可退回 sign。
+  // file 是原始证据（与 field-collection-log 的 manifestFile 逐字一致），normFile 才是交付图。
   assert.equal(TEXTURES.s10.file, 'field-1129/s10-cgv.webp', 'CGV 现场照已到，应使用真门头');
+  assert.equal(TEXTURES.s10.normFile, 'storefront-normalized/s10.webp', '交付贴图应是 512×384 归一幅');
   assert.equal(TEXTURES.s10.source, '现场 2026-11-29');
   assert.equal(TEXTURES.s10.fallback, 'sign', '文件缺失时仍应退回文字招牌');
-  assert.ok(TEXTURES.s07.file.startsWith('promo/'), '麻布应使用 promo 商家效果图');
+  assert.ok(TEXTURES.s07.file.startsWith('promo/'), '麻布原始素材应是 promo 商家效果图');
+});
+
+test('交付贴图与原始证据分离（file 保原图，normFile 指归一幅）', () => {
+  for (const [id, entry] of Object.entries(TEXTURES)) {
+    assert.ok(entry.normFile, `${id} 缺 normFile：场景会退回未归一的原图`);
+    assert.ok(entry.normFile.startsWith('storefront-normalized/'), `${id} normFile 应指向归一幅`);
+    assert.notEqual(entry.normFile, entry.file, `${id} 交付图不能等于原始证据`);
+  }
 });
 
 test('dryRunFile 最多指向参考素材，不作为交付贴图', () => {

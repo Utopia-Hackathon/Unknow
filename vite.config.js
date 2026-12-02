@@ -3,23 +3,27 @@ import { existsSync, cpSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const STORES_JSON = resolve(process.cwd(), 'data/stores.json');
-const FIELD_TEXTURE_DIR = resolve(process.cwd(), 'public/assets/zhenghongcheng/field-1129');
+const TEXTURE_ROOT = resolve(process.cwd(), 'public/assets/zhenghongcheng');
+// 现场原图（证据，不直接进场景）与归一幅（交付贴图，512×384）两个目录都要扫。
+const TEXTURE_DIRS = ['field-1129', 'storefront-normalized'];
 
 // 11-29 现场门头图的实际到货清单。
-// 交付贴图由 textureManifest.js 指向 field-1129/*.webp，但拍摄可能不全
-// （s10 CGV 按 D013 本就合法留空）。不存在的文件不去请求——
-// 浏览器会把 404 记成 console.error，JS 拦不住，而 FREEZE_CHECKLIST 把
-// 「演示时弹错」列为阻塞级。缺图静默走文字招牌即可。
+// 交付贴图由 textureManifest.js 的 normFile 指向 storefront-normalized/*.webp（归一幅），
+// 原始证据在 field-1129/（manifest.file）；两者都可能缺（拍摄不全、归一脚本没跑）。
+// 不存在的文件不去请求——浏览器会把 404 记成 console.error，JS 拦不住，
+// 而 FREEZE_CHECKLIST 把「演示时弹错」列为阻塞级。缺图静默走文字招牌即可。
 function listFieldTextures() {
-  if (!existsSync(FIELD_TEXTURE_DIR)) return [];
-  try {
-    return readdirSync(FIELD_TEXTURE_DIR)
-      .filter((f) => /\.(webp|png|jpe?g)$/i.test(f))
-      .map((f) => `field-1129/${f}`)
-      .sort();
-  } catch {
-    return [];
+  const out = [];
+  for (const dir of TEXTURE_DIRS) {
+    const abs = resolve(TEXTURE_ROOT, dir);
+    if (!existsSync(abs)) continue;
+    try {
+      for (const f of readdirSync(abs)) {
+        if (/\.(webp|png|jpe?g)$/i.test(f)) out.push(`${dir}/${f}`);
+      }
+    } catch { /* 目录不可读就当没有 */ }
   }
+  return out.sort();
 }
 
 // B-01 的 data/stores.json 在项目根目录、不在 public/ 下，

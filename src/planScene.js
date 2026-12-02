@@ -15,6 +15,7 @@
 //   新：plan.json 地块多边形直接挤出；没有再判读/再平移；走廊=void 地块，店铺=unit 地块
 
 import * as THREE from 'three';
+import { towerFootprints, massingTopY } from './massing.js';
 
 export const FLOOR_H = 4;
 export const SLAB_T = 0.3;
@@ -314,6 +315,33 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     wall.userData = { kind: 'plan-shell-wall' };
     shell.add(wall);
   }
+  // —— 层间横向白色翼片带（实拍裙房的识别特征）——
+  // 每层楼板标高处沿外墙挑出一条 0.25m 高的浅色带，8 条一叠就是「白色横翼片裙房」。
+  // 只是外观：不改变墙的位置、不参与可行走；单层视图跟着墙一起被裁剪面切掉。
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: 0xece7dc, roughness: 0.85, metalness: 0.02, clippingPlanes: [],
+  });
+  for (let level = 1; level < plans.length; level++) {
+    const y = level * FLOOR_H;
+    for (let i = 0; i < commonHull.length; i++) {
+      const a = commonHull[i];
+      const b = commonHull[(i + 1) % commonHull.length];
+      const ddx = b[0] - a[0];
+      const ddz = b[1] - a[1];
+      const len = Math.hypot(ddx, ddz);
+      if (len < 1e-6) continue;
+      let nx = ddz / len;
+      let nz = -ddx / len;
+      if (nx * (a[0] - cxOf(commonHull)) + nz * (a[1] - czOf(commonHull)) > 0) { nx = -nx; nz = -nz; }
+      // 薄贴面（6cm）：贴着墙面 2cm，读作一条白色横线；挑出太多会变成「一摞托盘」。
+      const band = new THREE.Mesh(new THREE.BoxGeometry(len + 0.1, 0.16, 0.06), bandMat);
+      // nx/nz 是**向内**法线（墙靠它往里收 0.15m），翼片要往室外挑，所以取 -n。
+      band.position.set((a[0] + b[0]) / 2 - nx * 0.34, y, (a[1] + b[1]) / 2 - nz * 0.34);
+      band.rotation.y = Math.atan2(-ddz, ddx);
+      band.userData = { kind: 'plan-shell-band', level };
+      shell.add(band);
+    }
+  }
   // 屋顶：盖住整体轮廓，边缘略收，读作女儿墙
   const roofShape = new THREE.Shape();
   commonHull.forEach(([wx, wz], i) => (i === 0 ? roofShape.moveTo(wx, -wz) : roofShape.lineTo(wx, -wz)));
@@ -326,17 +354,52 @@ export function buildPlanFloors(plans, { align = null } = {}) {
   shell.add(roof);
   group.add(shell);
 
+  // —— 塔楼体量（#102 P3 / #118 第 2 项）——
+  // 实拍是「白色横翼片裙房 + 两栋蓝玻璃塔」，此前只有一个方盒，远看认不出是正弘城。
+  // 这里按 data/massing.js 的比例在屋顶上摆两个方块：只做外观，不参与点位与可行走。
+  // 只在「全部」视图显示；看单层时随外壳一起收起（分层裁剪只管墙，塔楼要自己隐藏）。
+  const podiumBounds = { minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ };
+  const massing = new THREE.Group();
+  massing.userData = { kind: 'plan-massing' };
+  // 蓝玻璃：场景没有环境贴图，metalness 一高就会发黑（金属只反射环境、不反射直射光），
+  // 所以玻璃走「低金属 + 低粗糙」的漫反射近似，远看是冷灰蓝的玻璃面。
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x9fb8c9, roughness: 0.42, metalness: 0.06,
+  });
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dd, roughness: 0.6, metalness: 0.1 });
+  const towers = towerFootprints(podiumBounds);
+  for (const t of towers) {
+    const w = Math.max(1, t.x1 - t.x0);
+    const d = Math.max(1, t.z1 - t.z0);
+    const h = Math.max(totalH, t.height) - totalH;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassMat);
+    // 沉进屋顶 0.2m：避免与屋面共面闪光
+    body.position.set((t.x0 + t.x1) / 2, totalH - 0.2 + h / 2, (t.z0 + t.z1) / 2);
+    body.userData = { kind: 'plan-tower', towerId: t.id };
+    massing.add(body);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.9, d + 0.8), crownMat);
+    crown.position.set((t.x0 + t.x1) / 2, totalH + h - 0.2, (t.z0 + t.z1) / 2);
+    crown.userData = { kind: 'plan-tower-crown', towerId: t.id };
+    massing.add(crown);
+  }
+  group.add(massing);
+
   /** 裁剪外壳：null = 不裁（全部视图）；数字 = 只保留该高度以下（看单层） */
   function setShellCut(cutY) {
     if (cutY == null) {
       wallMat.clippingPlanes = [];
+      bandMat.clippingPlanes = [];
       roof.visible = true;
+      massing.visible = true;
     } else {
       cutPlane.constant = cutY;
       wallMat.clippingPlanes = [cutPlane];
+      bandMat.clippingPlanes = [cutPlane];
       roof.visible = false; // 屋顶在 32m 处，单层视图必须一起收，否则像浮在头上的盖子
+      massing.visible = false; // 塔楼在屋顶以上，单层视图一并收起
     }
     wallMat.needsUpdate = true;
+    bandMat.needsUpdate = true;
   }
   setShellCut(null);
 
@@ -344,8 +407,15 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     group,
     floors,
     shell,
+    massing,
+    towers,
     setShellCut,
-    bounds: { minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ, topY: totalH },
+    setMassingVisible(on) { massing.visible = !!on; },
+    bounds: {
+      minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ,
+      topY: totalH,
+      towerTopY: massingTopY(podiumBounds, totalH),
+    },
     hull: commonHull,
   };
 }
