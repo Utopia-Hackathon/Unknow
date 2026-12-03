@@ -85,6 +85,28 @@ node scripts/check-engine-contract.mjs --json           # 机器可读输出
 node scripts/check-engine-contract.mjs --require   # 当前：19 PASS / 0 FAIL / 1 WARN（门口 2 条已知缺陷）
 ```
 
+#### 新平面 ↔ 点位对应（#147 第 1 步）
+
+`scripts/register-plans.mjs` 把 D015 的两图制产物接回 `data/stores.json`，用来判定「哪些店能可信落到新平面」：
+
+```sh
+node scripts/register-plans.mjs                         # 打印 Markdown 报告
+node scripts/register-plans.mjs --json                  # 机器可读
+node scripts/register-plans.mjs --out docs/evidence/plan-registration-1203
+node --test scripts/register-plans.test.mjs             # 单测（CI data job 执行）
+```
+
+判据（不满足就留空 `navigable`，**不拟合、不落点、不接导览**）：
+
+| 判据 | 阈值 | 含义 |
+| --- | --- | --- |
+| 硬锚点 | 每层 ≥ 3 个唯一 `unitNo` 相等 | `names.json` 有 `unitNo` 还不够，必须和 `stores.json` 对上且 block 唯一 |
+| 间距比离散度 | ≤ 0.15 | 任意两对锚点的 `|Δplan| / |Δstore|` 应基本一致 |
+| 拟合残差 | RMS ≤ 1m | 相似变换 `plan = s·R·store + t`，禁止镜像 |
+| 名字匹配 | 永远 `diagnostic.usable=false` | 只用来说明误差，不能当硬键 |
+
+`store.unitNo` 写「待补」但 `source/note` 提到铺位号的只列 `candidate`，不算硬锚点；`names.json` 里同一铺位号挂多个 block 也算歧义。当前读数：**0/8 层可落位、硬锚点 1 个（s02 ↔ b011 / L809A）、可导览点位 0 个**；f8 三对名字候选的间距比为 2.9001 / 1.0155 / 1.6555（离散度 1.1384），诊断拟合 RMS 6.728m，证据见 `docs/evidence/plan-registration-1203/`。
+
 ### 浏览器验收探针
 
 `scripts/check-acceptance-cdp.mjs` 把 `ACCEPTANCE.md` 的 A 编号变成一条可复跑的命令。零依赖：只用 Node 22 内置的 `fetch` + `WebSocket`，**不要装 Playwright**（本机 `npm install` 常被中断，且会破坏 `node_modules` 的 junction）。
