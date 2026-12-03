@@ -125,7 +125,7 @@ export function advisor({ metrics, scenario, baseline } = {}) {
       problem = `启用前后对比，delta=${(delta * 100).toFixed(1)}pp`;
       if (better) {
         actions.unshift({
-          text: `采用该方案：加 ${scenario?.addTables ?? 0} 桌 / 延长容忍 ${scenario?.patience ?? 0}min`,
+          text: `采用该方案：加 ${scenario?.addSeats ?? scenario?.addTables ?? 0} 桌 / 延长容忍 ${scenario?.patience ?? 0}min`,
           expected: `流失率降低 ${(Math.abs(delta) * 100).toFixed(1)}pp`,
           basis: `baseline.lossRate=${(baseline.lossRate * 100).toFixed(1)}%`,
         });

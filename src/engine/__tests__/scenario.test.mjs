@@ -86,3 +86,49 @@ test('推演任意一侧样本不足时差值为空，非法参数不推进模�
   assert.throws(() => world.applyScenario({ addTables: { '2人桌': -1 } }), RangeError);
   assert.deepEqual(world.getMetrics(), before);
 });
+
+// —— #140：按瓶颈桌型配桌（addSeats） ——
+
+const mkCrowd = (partySize, seats = partySize) => createWorld({
+  tables: [{ id: 't1', seats }],
+  arrivals: Array.from({ length: 40 }, (_, i) => ({
+    t: i * 2, partySize, patience: 10, dineMinutes: 12,
+  })),
+});
+
+test('按瓶颈配桌：2 人客加 2 人桌，5 人聚会仍按 6 人桌配（不造 5 人桌）', () => {
+  const w2 = mkCrowd(2);
+  w2.tick(120);
+  const r2 = w2.applyScenario({ addSeats: 4 });
+  assert.deepEqual(r2.plan.addTables, [{ seats: 2, count: 4 }]);
+  assert.ok(r2.after.lossRate < r2.before.lossRate);
+
+  const w5 = mkCrowd(5, 6);
+  w5.tick(120);
+  const r5 = w5.applyScenario({ addSeats: 4 });
+  assert.deepEqual(r5.plan.addTables, [{ seats: 6, count: 4 }], '5 人聚会应加 6 人桌，不能加出「5 人桌」');
+});
+
+test('按瓶颈配桌会饱和：请求张数大于有效张数时只加有效的那部分，结果与「按饱和张数加」一致', () => {
+  const w = createWorld();
+  w.tick(120);
+  const sat = w.applyScenario({ addSeats: 8 });
+  const total = sat.plan.addTables.reduce((n, t) => n + t.count, 0);
+  assert.ok(total > 0, '至少要能加出桌');
+  assert.ok(total < 8, '该模型在 8 张内应已饱和（否则这条用例失去意义）');
+
+  const again = w.applyScenario({ addSeats: total });
+  assert.equal(again.after.lossRate, sat.after.lossRate, '饱和后多请求的张数不应改变结果');
+  assert.deepEqual(again.plan.addTables, sat.plan.addTables);
+  assert.equal(sat.plan.requestedSeats, 8);
+});
+
+test('addSeats 参数校验：负数、非整数、超上限都抛 RangeError，且不改当前状态', () => {
+  const w = createWorld();
+  w.tick(120);
+  const before = w.getMetrics();
+  for (const bad of [-1, 1.5, 999]) {
+    assert.throws(() => w.applyScenario({ addSeats: bad }), RangeError);
+  }
+  assert.deepEqual(w.getMetrics(), before);
+});
