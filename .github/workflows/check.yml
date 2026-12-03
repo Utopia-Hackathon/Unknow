@@ -39,6 +39,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+      - name: 安装依赖（导览单测要用 three 造真实楼层模型）
+        run: npm ci
       - name: stores.json 结构
         run: node scripts/check-stores.mjs
       - name: field-collection-log.json 结构（现场回填前允许 null，回填后必须合法）
