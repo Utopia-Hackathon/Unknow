@@ -250,18 +250,20 @@
   border: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 
-.dash-run {
-  margin-top: 20px; width: 100%; height: 40px;
-  background: var(--dash-blue); color: #fff; border: none;
-  border-radius: 10px; cursor: pointer;
-  font-family: var(--dash-font); font-size: 14px; font-weight: 600; letter-spacing: 0;
-  transition: background .18s ease, transform .12s ease;
+.dash-reset {
+  padding: 6px 8px; margin: -6px -8px -6px 0;
+  background: none; border: none; cursor: pointer;
+  font-family: var(--dash-font); font-size: 11.5px; font-weight: 400;
+  color: var(--dash-blue);
 }
-.dash-run:hover { background: var(--dash-blue-hover); }
-.dash-run:active { background: var(--dash-blue-press); transform: scale(0.992); }
+.dash-reset:hover { color: var(--dash-blue-hover); }
+.dash-reset:active { opacity: .55; }
+.dash-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.dash-sec-head h3 { margin: 0; }
 
 .dash-result { margin-top: 16px; }
-.dash-result:not(:empty) { animation: dash-rise .32s cubic-bezier(.32, .72, 0, 1) both; }
+/* 入场动画只在第一次出现时播：拖动滑块时每帧重建 DOM，若每次都播 6px 上移，整个结果区会抖。 */
+.dash-result.dash-enter { animation: dash-rise .32s cubic-bezier(.32, .72, 0, 1) both; }
 @keyframes dash-rise {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -283,6 +285,12 @@
   font-size: 12.5px; font-weight: 600; color: var(--dash-green);
   font-variant-numeric: tabular-nums;
 }
+/* 流失率上升不能说成好事：改善绿、恶化橙、没变灰。 */
+.dash-delta.is-worse { color: var(--dash-orange); }
+.dash-delta.is-flat { color: var(--dash-label-2); }
+.dash-note-slot { min-height: 38px; }
+/* 槽内不再自带外边距：单行提示正好占满 38px，加桌说明出现/消失时下方建议卡不移动。 */
+.dash-note-slot .dash-note { margin-top: 0; }
 
 /* ── 建议卡：视觉终点，比推演卡更近一层 ───────────── */
 .dash-advisor {
@@ -325,8 +333,8 @@
 .result-empty { padding: 2px 0; font-size: 12px; color: var(--dash-label-3); }
 
 @media (prefers-reduced-motion: reduce) {
-  .dash-root, .dash-run, .dash-close, .dash-btn, .dash-mini,
-  .dash-result:not(:empty), .dash-advisor:not(:empty),
+  .dash-root, .dash-reset, .dash-close, .dash-btn, .dash-mini,
+  .dash-result.dash-enter, .dash-advisor:not(:empty),
   .dash-controls input[type="range"]::-webkit-slider-thumb {
     transition: none !important; animation: none !important;
   }

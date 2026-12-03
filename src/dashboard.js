@@ -52,6 +52,12 @@ function signedPct(value) {
   return `${value > 0 ? '+' : ''}${points}pp`;
 }
 
+/** 流失率上升不是好事：改善绿、恶化橙、没变灰。 */
+function deltaClass(value) {
+  if (!Number.isFinite(value) || Math.abs(value) < 1e-9) return 'dash-delta is-flat';
+  return value > 0 ? 'dash-delta is-worse' : 'dash-delta';
+}
+
 /**
  * 构造看板默认数据源：真引擎 + 适配层。
  * 引擎或适配层抛错时退回 mockWorld，并把原因带出去给界面显式提示（不静默降级）。
@@ -86,6 +92,8 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   let events = world.getEvents();
   let metrics = world.getMetrics();
   let tableStates = new Map(world.tables.map((t) => [t.id, t.occupied ? 'occupied' : 'available']));
+  // 结果区入场动画只播一次（拖动时每帧重建 DOM，不能每帧都播）
+  let resultEntered = false;
 
   root.innerHTML = '';
   root.classList.add('dash-root');
@@ -101,7 +109,9 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
 
   // —— 桌位操作 ——
   const tableSec = el('section', 'dash-sec');
-  tableSec.appendChild(el('h3', '', '桌位（点「释放」触发叫号 · F02-01）'));
+  const tableH = el('h3', '', '桌位 · 点「释放」即触发叫号');
+  tableH.title = 'F02-01';
+  tableSec.appendChild(tableH);
   const tableRow = el('div', 'dash-tables');
   tableSec.appendChild(tableRow);
   root.appendChild(tableSec);
@@ -132,7 +142,9 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
 
   // —— 事件流 ——
   const eventSec = el('section', 'dash-sec');
-  eventSec.appendChild(el('h3', '', '事件流（跳号必须带原因 · F02-01/02/03）'));
+  const eventH = el('h3', '', '事件流 · 跳号一律带原因');
+  eventH.title = 'F02-01/02/03';
+  eventSec.appendChild(eventH);
   const eventList = el('div', 'dash-events');
   eventSec.appendChild(eventList);
   root.appendChild(eventSec);
@@ -162,7 +174,9 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
 
   // —— 指标卡（A07 硬判据） ——
   const metricSec = el('section', 'dash-sec');
-  metricSec.appendChild(el('h3', '', '主指标：顾客流失率（F03-01）'));
+  const metricH = el('h3', '', '顾客流失率');
+  metricH.title = 'F03-01 · 主指标';
+  metricSec.appendChild(metricH);
   // 数据来源横幅：只有退回 mockWorld 时才出现；真引擎默认不打扰
   const sourceWarn = el('div', 'dash-source-warn');
   sourceWarn.hidden = true;
@@ -213,17 +227,21 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
 
   // —— 推演对比（A07 前后对比） ——
   const scenarioSec = el('section', 'dash-sec');
-  scenarioSec.appendChild(el('h3', '', '假设推演：如果……会怎样'));
+  const secHead = el('div', 'dash-sec-head');
+  secHead.appendChild(el('h3', '', '假设推演：如果……会怎样'));
+  // 苹果式「直接操作」：拖动即出结果，不需要「启用」按钮；
+  // 重置放分组标题右侧（属于这一组的次要操作），不与参数抢位置。
+  const resetBtn = el('button', 'dash-reset', '重置');
+  resetBtn.type = 'button';
+  secHead.appendChild(resetBtn);
+  scenarioSec.appendChild(secHead);
   const controls = el('div', 'dash-controls');
   controls.innerHTML =
     // #140：不再固定加 6 人桌，改为「按瓶颈桌型配桌」——加在当下真正卡住的那一档上
-    '<label>增加座位（按瓶颈桌型） <input type="range" id="dash-add" min="0" max="8" value="0" /><span id="dash-add-v">0</span> 张</label>' +
+    '<label title="按瓶颈桌型逐张配桌">增加座位 <input type="range" id="dash-add" min="0" max="8" value="0" /><span id="dash-add-v">0</span> 张</label>' +
     '<label>降低到达率 <input type="range" id="dash-drop" min="0" max="50" value="0" /><span id="dash-drop-v">0</span>%</label>' +
     '<label>延长容忍 <input type="range" id="dash-patience" min="0" max="30" value="10" /><span id="dash-patience-v">10</span> 分钟</label>';
   scenarioSec.appendChild(controls);
-  const runBtn = el('button', 'dash-run', '启用该方案');
-  runBtn.type = 'button';
-  scenarioSec.appendChild(runBtn);
   const resultBox = el('div', 'dash-result');
   scenarioSec.appendChild(resultBox);
   // AI 建议卡片（Issue #50）
@@ -239,7 +257,34 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
     controls.querySelector('#dash-drop-v').textContent = dropInput.value;
     controls.querySelector('#dash-patience-v').textContent = patienceInput.value;
   };
-  [addInput, dropInput, patienceInput].forEach((i) => i.addEventListener('input', syncLabels));
+
+  // 拖动期间每帧最多重算一次：单次推演实测 0.2–4.3ms（8 张桌最坏），
+  // 一帧 16.7ms 够用，所以不掉帧，也不需要防抖——松手才出结果就不叫「直接操作」。
+  let frame = 0;
+  let scrollWanted = false;
+  function scheduleRun({ scroll = false } = {}) {
+    scrollWanted = scrollWanted || scroll;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const shouldScroll = scrollWanted;
+      scrollWanted = false;
+      runScenario({ scroll: shouldScroll });
+    });
+  }
+  [addInput, dropInput, patienceInput].forEach((input) => {
+    // input = 拖动中（连续），change = 松手/键盘落定：后者才允许滚动，
+    // 否则手指还在拖，页面已经被滚走——这是移动端最典型的「不跟手」。
+    input.addEventListener('input', () => { syncLabels(); scheduleRun(); });
+    input.addEventListener('change', () => { syncLabels(); scheduleRun({ scroll: true }); });
+  });
+  resetBtn.addEventListener('click', () => {
+    addInput.value = '0';
+    dropInput.value = '0';
+    patienceInput.value = '10';
+    syncLabels();
+    runScenario({ scroll: false });
+  });
 
   /** 说清「这次加到了哪几档桌」以及是否已饱和（#140：高段要么有边际、要么明确标注饱和）。 */
   function planNote(plan, requested) {
@@ -247,16 +292,17 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
     const added = (plan.addTables || []).filter((t) => t.count > 0);
     const total = added.reduce((n, t) => n + t.count, 0);
     const labels = added.map((t) => `${t.seats} 人桌 ×${t.count}`).join('、');
-    if (!requested) return '<div class="dash-note">未加桌：仅按其他参数推演。</div>';
+    // 没加桌就不解释加桌：界面上「没有发生的事」不需要占一行。
+    if (!requested) return '';
     if (!total) {
-      return '<div class="dash-note">已饱和：再加桌不再降低流失（剩余流失来自等待超时，与桌数无关）。</div>';
+      return `<div class="dash-note">已饱和：再加桌不再降低流失（剩余流失来自等待超时，与桌数无关）。</div>`;
     }
     const rest = requested - total;
     return `<div class="dash-note">本次加桌：${labels}${rest > 0
       ? `；其余 ${rest} 张已饱和（再加不降流失，剩余流失来自等待超时）` : ''}</div>`;
   }
 
-  function runScenario() {
+  function runScenario({ scroll = false } = {}) {
     const addCount = Number(addInput.value);
     const params = {
       // #140 根治口径：addSeats 交给引擎按瓶颈逐张配桌（2/4/6 人桌里选当下最有效的一档），
@@ -269,15 +315,22 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
     const before = result.before || metrics;
     const after = result.after || {};
     const delta = result.delta || {};
+    // 入场动画只播一次：拖动时每帧都会重建 resultBox，逐帧重播会变成抖动。
+    // 用闭包标记而不是 dataset —— 测试里的最小 DOM stub 不实现 dataset。
+    if (!resultEntered) {
+      resultEntered = true;
+      resultBox.classList.add('dash-enter');
+    }
     resultBox.innerHTML =
       `<div class="dash-compare">` +
       `<div><span>启用前</span><b>${pct(before.lossRate)}</b></div>` +
       `<div class="dash-arrow">→</div>` +
       `<div><span>启用后</span><b>${pct(after.lossRate)}</b></div>` +
-      `<div class="dash-delta">流失率 ${signedPct(delta.lossRate)}</div>` +
+      `<div class="${deltaClass(delta.lossRate)}">流失率 ${signedPct(delta.lossRate)}</div>` +
       `</div>` +
-      `<div class="dash-facts"><span>delta = after − before</span><span>模拟数据 · 非真实经营</span></div>` +
-      planNote(result.plan, addCount);
+      `<div class="dash-facts"><span>同一批客流 · 只改上方参数</span><span>模拟数据 · 非真实经营</span></div>` +
+      // 固定高度的提示槽：加桌说明出现/消失时不再顶动下方 AI 建议（拖动中最忌布局跳动）
+      `<div class="dash-note-slot">${planNote(result.plan, addCount)}</div>`;
 
     // AI 建议（Issue #50）：规则引擎，切换参数即重算
     const advice = advisor({ metrics: world.getMetrics(), scenario: params, baseline: result.before });
@@ -289,13 +342,12 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
       advice.actions.map((a) => `<div class="dash-action"><span class="dash-action-text">${a.text}</span><span class="dash-action-exp">${a.expected}</span></div>`).join('') +
       `<div class="dash-caveat">${advice.caveat}</div>`;
 
-    // #118-5：1440×900 下看板总高 1338px，「启用前 → 启用后」和 AI 建议都在折叠线以下，
-    // 点完「启用该方案」观众什么都看不到。结果出来后把它滚进视口（只在面板打开时滚）。
-    if (root.classList.contains('open') && typeof resultBox.scrollIntoView === 'function') {
+    // #118-5：1440×900 下看板总高 1638px，「启用前 → 启用后」和 AI 建议都在折叠线以下。
+    // 只在「松手」时滚一次（scroll=true），拖动过程中绝不滚——手指还在滑块上，页面先跑掉最不跟手。
+    if (scroll && root.classList.contains('open') && typeof resultBox.scrollIntoView === 'function') {
       resultBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }
-  runBtn.addEventListener('click', runScenario);
 
   renderTables();
   renderEvents();
