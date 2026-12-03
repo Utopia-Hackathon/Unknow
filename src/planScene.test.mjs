@@ -1,10 +1,11 @@
 // 新建模场景的纯函数不变量（C 侧自测，2026-12-02）。
-// three 几何建不了单测，这里锁死尺寸契约、坐标映射与「能不能站」。
+// 在 Node 中检验尺寸、坐标、可行走性与场景树；渲染观感由浏览器复核。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Box3 } from 'three';
 import {
   FLOOR_H, SLAB_T, SHOP_H, WALL_T, EYE_H, floorBaseY, planToWorld,
-  convexHull, pointInPolygon, isWalkable, startPointOf, smoothPolygon,
+  buildPlanFloors, convexHull, pointInPolygon, isWalkable, startPointOf, smoothPolygon, setPlanLayout,
 } from './planScene.js';
 
 test('尺寸契约: 店铺顶面 = 上一层楼板底面（不留缝不重叠）', () => {
@@ -61,8 +62,7 @@ test('起步点: 质心落在店铺里时，能退到可走点', () => {
   assert.ok(Math.hypot(x, z) > 2, '应避开正中的店铺');
 });
 
-test('分层可见性: 展示某层时只显示该层，第一人称才开天花板', async () => {
-  const { setPlanLayout } = await import('./planScene.js');
+test('分层可见性: 展示某层时只显示该层，第一人称才开天花板', () => {
   const mk = (id, y) => ({ id, index: y, y, group: { visible: false }, ceiling: { visible: false }, units: [], hull: [] });
   const model = { floors: [mk('f1', 0), mk('f2', 4), mk('f3', 8)] };
 
@@ -77,6 +77,22 @@ test('分层可见性: 展示某层时只显示该层，第一人称才开天花
   setPlanLayout(model, null, { all: true });
   assert.deepEqual(model.floors.map((f) => f.group.visible), [true, true, true], '全部视图显示所有层');
   assert.deepEqual(model.floors.map((f) => f.ceiling.visible), [false, false, false], '全部视图不开天花板');
+});
+
+test('精修幕墙随裁层收起，塔楼挂件遵守取景高度', () => {
+  const block = { id: 's1', kind: 'unit', outer: [[-12, -12], [12, -12], [12, 12], [-12, 12]] };
+  const model = buildPlanFloors(['f1', 'f2', 'f3'].map((floor) => ({ floor, plan: { blocks: [block] } })));
+  const facade = model.shell.children.find((mesh) => mesh.userData.kind === 'plan-facade-podium');
+  const mullions = model.massing.children.find((mesh) => mesh.userData.kind === 'plan-facade-tower-mullion');
+  assert.ok(facade.children.some((mesh) => mesh.userData.kind === 'plan-facade-low-glass' && mesh.count > 0));
+  assert.ok(mullions.isInstancedMesh && mullions.count > 0);
+  assert.ok(new Box3().setFromObject(model.massing).max.y <= model.bounds.towerTopY + 1e-6);
+  setPlanLayout(model, 'f2', { firstPerson: true });
+  assert.equal(facade.visible, false);
+  assert.equal(model.massing.visible, false);
+  setPlanLayout(model, null, { all: true });
+  assert.equal(facade.visible, true);
+  assert.equal(model.massing.visible, true);
 });
 
 test('点包含: 边界判定与多边形一致（凸包用）', () => {
