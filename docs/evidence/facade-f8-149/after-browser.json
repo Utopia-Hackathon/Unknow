@@ -1,0 +1,131 @@
+{
+  "env": {
+    "url": "http://127.0.0.1:4190/?debug=1",
+    "ready": true,
+    "badge": "新建模 · 8 层 · 339 店铺体块 · 4m/层 · 2 塔楼（体量示意）",
+    "viewport": [
+      1440,
+      900,
+      0.999999989253098
+    ],
+    "canvas": [
+      1440,
+      900
+    ],
+    "gl": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "lost": false,
+    "docs": "visible",
+    "perf": {
+      "level": "L0",
+      "levelIndex": 0,
+      "samples": 1,
+      "fpsMedian": 2.9,
+      "fpsMin": 2.9,
+      "frameMsMedian": 345.31,
+      "frameMsP95": 345.31,
+      "frameMsMax": 345.31,
+      "droppedAt": [],
+      "panicStreak": 0,
+      "recoveries": 0,
+      "pixelRatio": 0.999999989253098,
+      "viewport": "1440x900",
+      "capturedAt": "2026-12-03T12:11:18.315Z"
+    }
+  },
+  "frames": {
+    "corner": {
+      "position": [
+        94.00000000000001,
+        18.000000000000014,
+        127.00000000000001
+      ],
+      "viewport": [
+        1440,
+        900,
+        0.999999989253098
+      ],
+      "target": [
+        0,
+        54,
+        -2
+      ]
+    },
+    "low": {
+      "position": [
+        49,
+        4.999999999999993,
+        60.99999999999999
+      ],
+      "viewport": [
+        1440,
+        900,
+        0.999999989253098
+      ],
+      "target": [
+        19,
+        8,
+        36
+      ]
+    },
+    "f8": {
+      "position": [
+        18,
+        55,
+        24
+      ],
+      "viewport": [
+        1440,
+        900,
+        0.999999989253098
+      ],
+      "target": [
+        6.8,
+        28.4,
+        11
+      ]
+    },
+    "eye": {
+      "position": [
+        4.65,
+        29.65,
+        5.83
+      ],
+      "viewport": [
+        1440,
+        900,
+        0.999999989253098
+      ],
+      "target": [
+        11.1,
+        29.25,
+        7.02
+      ]
+    },
+    "turn": {
+      "position": [
+        6.15,
+        29.65,
+        5.95
+      ],
+      "viewport": [
+        1440,
+        900,
+        0.999999989253098
+      ],
+      "target": [
+        3.3,
+        29.48,
+        9
+      ]
+    }
+  },
+  "walked": [
+    8.814161474133106,
+    29.65,
+    6.598271651816806
+  ],
+  "errors": [],
+  "warnings": [
+    "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+  ]
+}

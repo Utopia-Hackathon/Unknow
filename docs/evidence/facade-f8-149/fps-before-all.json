@@ -1,0 +1,61 @@
+{
+  "tool": "scripts/check-fps.mjs",
+  "toolVersion": "1.0.0",
+  "issue": "#93 (A-10) / 判据见 #19",
+  "capturedAt": "2026-12-03T12:14:34.685Z",
+  "url": "http://127.0.0.1:4189/?debug=1",
+  "requestedViewport": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 1
+  },
+  "actualViewport": {
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "dpr": 0.999999989253098,
+    "outerWidth": 1734,
+    "outerHeight": 1338
+  },
+  "glRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "glVendor": "Google Inc. (NVIDIA)",
+  "discreteGpu": "unknown",
+  "softwareRenderingSuspected": false,
+  "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/135.0.0.0 Safari/537.36",
+  "stats": {
+    "level": "L0",
+    "levelIndex": 0,
+    "samples": 120,
+    "fpsMedian": 56.5,
+    "fpsMin": 52.9,
+    "frameMsMedian": 17.7,
+    "frameMsP95": 18.3,
+    "frameMsMax": 18.9,
+    "droppedAt": [],
+    "panicStreak": 0,
+    "recoveries": 0,
+    "pixelRatio": 0.999999989253098,
+    "viewport": "1440x900",
+    "capturedAt": "2026-12-03T12:14:34.684Z"
+  },
+  "levelChanges": {
+    "current": "L0",
+    "dropCount": 0,
+    "upCount": 0,
+    "drops": [],
+    "ups": []
+  },
+  "droppedAt": [],
+  "panicStreak": 0,
+  "recoveries": 0,
+  "sampling": {
+    "minSamples": 120,
+    "warmupMs": 8000,
+    "samplesReached": 120,
+    "shortfall": false,
+    "pollCount": 1,
+    "elapsedMs": 408,
+    "hiddenSeen": false
+  },
+  "warnings": [],
+  "disclaimer": "本文件是一次会话的采样结果，不是判据结论。判定按 docs/RUNBOOK.md「帧率采集与判定（#19）」的判定表由 owner 做出；核显或软件渲染的读数不能替代判据通过。"
+}
