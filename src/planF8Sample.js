@@ -1,0 +1,150 @@
+import * as THREE from 'three';
+import names from '../data/plans/f8/names.json' with { type: 'json' };
+import { addBoxes } from './planMesh.js';
+import { createSignTexture } from './texturePipeline.js';
+
+// 12-02 标注平面：w001 南边经西南转角，门面为选定轮廓，实际门洞待核。
+// 采用源图顶点定位。将来 #141 重描时，旧锚点消失就不放这组构件。
+const ATRIUM = { id: 'w001', from: [2.302, -13.263], to: [14.125, -11.045] };
+const FRONTAGES = [
+  { id: 'b011', from: [3.943, -4.397], to: [3.12, -6.939] },
+  { id: 'b003', from: [12.238, -6.122], to: [12.154, -3.736] },
+];
+
+function edgeOf(a, b) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const dx = (b[0] - a[0]) / length;
+  const dz = (b[1] - a[1]) / length;
+  return {
+    length,
+    angle: Math.atan2(-dz, dx),
+    point(t, offset = 0) { return [a[0] + dx * t + dz * offset, a[1] + dz * t - dx * offset]; },
+  };
+}
+
+function along(edge, t, y, size, offset = 0) {
+  const [x, z] = edge.point(t, offset);
+  return { center: [x, y, z], size, angle: edge.angle };
+}
+
+function indexOf(poly, point) {
+  return poly.findIndex(([x, y]) => x === point[0] && y === point[1]);
+}
+
+function addRailing(group, outline, ground) {
+  const frames = [];
+  const glazing = [];
+  const railHeight = 1.1;
+  for (let i = 1; i < outline.length; i++) {
+    const edge = edgeOf(outline[i - 1], outline[i]);
+    const fields = Math.max(1, Math.ceil(edge.length / 1.35));
+    const width = edge.length / fields;
+    for (let field = 0; field < fields; field++) {
+      frames.push(along(edge, width * field, ground + 0.54, [0.055, 1.08, 0.07]));
+      glazing.push(along(edge, width * (field + 0.5), ground + 0.55, [width - 0.06, 0.88, 0.025]));
+    }
+    frames.push(along(edge, edge.length / 2, ground + railHeight, [edge.length + 0.025, 0.055, 0.08]));
+  }
+  const [x, z] = outline.at(-1);
+  frames.push({ center: [x, ground + 0.54, z], size: [0.055, 1.08, 0.07] });
+  addBoxes(group, 'plan-f8-railing-frame', new THREE.MeshStandardMaterial({
+    color: 0x4b4d4e, roughness: 0.53,
+  }), frames);
+  addBoxes(group, 'plan-f8-railing-glass', new THREE.MeshStandardMaterial({
+    color: 0xaad8d8, transparent: true, opacity: 0.28, depthWrite: false, roughness: 0.32,
+  }), glazing);
+}
+
+function inWalkway(canWalk, { center: [x, , z], size: [w, , d], angle }) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return [-1, 0, 1].every((a) => [-1, 0, 1].every((b) => {
+    const u = a * w / 2;
+    const v = b * d / 2;
+    return canWalk(x + u * cos + v * sin, z - u * sin + v * cos, 0.12);
+  }));
+}
+
+function addWalkway(group, overhead, ground, ceilingY, toWorld, canWalk) {
+  const tiles = [];
+  // 以平面坐标铺格，随本层校准平移；接近中庭或店铺的瓷砖由可行走边界裁掉。
+  for (let x = 1.5; x < 13; x += 0.75) {
+    for (let z = 4; z < 14; z += 0.75) {
+      const [wx, wz] = toWorld([x, -z]);
+      const box = { center: [wx, ground, wz], size: [0.735, 0.022, 0.735], angle: 0 };
+      if (inWalkway(canWalk, box)) tiles.push(box);
+    }
+  }
+  addBoxes(group, 'plan-f8-floor-tiles', new THREE.MeshStandardMaterial({
+    color: 0xd3c5ad, roughness: 0.56,
+  }), tiles);
+  const soffits = [];
+  const lights = [];
+  const spine = [[2, -13], [2, -10.25], [3.28, -7.85], [4.6, -6.15], [11.9, -6.15]].map(toWorld);
+  for (let i = 1; i < spine.length; i++) {
+    const edge = edgeOf(spine[i - 1], spine[i]);
+    const header = along(edge, edge.length / 2, ceilingY - 0.18, [edge.length - 0.07, 0.24, 0.51]);
+    if (!inWalkway(canWalk, header)) continue;
+    soffits.push(header);
+    lights.push(along(edge, edge.length / 2, ceilingY - 0.31, [edge.length - 0.25, 0.03, 0.055]));
+  }
+  addBoxes(overhead, 'plan-f8-soffit', new THREE.MeshStandardMaterial({
+    color: 0xb9946d, roughness: 0.68,
+  }), soffits);
+  addBoxes(overhead, 'plan-f8-light-strip', new THREE.MeshBasicMaterial({ color: 0xffe8c4 }), lights);
+}
+
+function addFrontages(group, blocks, ground, toWorld, canWalk) {
+  const frames = [];
+  const infills = [];
+  for (const { id, from, to } of FRONTAGES) {
+    const block = blocks.find((item) => item.id === id && item.kind === 'unit');
+    if (!block) continue;
+    const start = indexOf(block.outer, from);
+    if (start < 0 || indexOf(block.outer, to) !== (start + 1) % block.outer.length) continue;
+    let edge = edgeOf(toWorld(from), toWorld(to));
+    if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) edge = edgeOf(toWorld(to), toWorld(from));
+    if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) continue;
+    const { length } = edge;
+    infills.push(along(edge, length / 2, ground + 1.35, [length - 0.14, 2.45, 0.04], 0.033));
+    for (const position of [0.12, length / 2, length - 0.12]) {
+      frames.push(along(edge, position, ground + 1.38, [0.11, 2.72, 0.08], 0.059));
+    }
+    frames.push(along(edge, length / 2, ground + 2.62, [length - 0.10, 0.20, 0.08], 0.059));
+
+    if (typeof document !== 'undefined') {
+      const map = createSignTexture({ name: names.blocks[id].name }, [256, 64]);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.18, 0.49), new THREE.MeshBasicMaterial({ map }));
+      const [x, z] = edge.point(length / 2, 0.111);
+      sign.position.set(x, ground + 2.9, z);
+      sign.rotation.y = edge.angle + Math.PI;
+      sign.userData = { kind: 'plan-f8-shop-sign', blockId: id };
+      group.add(sign);
+    }
+    group.userData.frontages.push(id);
+  }
+  addBoxes(group, 'plan-f8-shop-infill', new THREE.MeshStandardMaterial({
+    color: 0x5c574e, roughness: 0.36,
+  }), infills);
+  addBoxes(group, 'plan-f8-shop-frame', new THREE.MeshStandardMaterial({
+    color: 0x937450, roughness: 0.57,
+  }), frames);
+}
+
+export function buildF8Sample({ blocks, ground, ceilingY, toWorld, canWalk, hasAtrium }) {
+  const atrium = blocks.find((block) => block.id === ATRIUM.id && block.kind === 'void');
+  if (!atrium || !hasAtrium) return null;
+  const start = indexOf(atrium.outer, ATRIUM.from);
+  const end = indexOf(atrium.outer, ATRIUM.to);
+  if (start < 0 || end <= start) return null;
+  const group = new THREE.Group();
+  group.userData = { kind: 'plan-f8-sample', atrium: ATRIUM.id, frontages: [] };
+  const overhead = new THREE.Group();
+  overhead.userData.kind = 'plan-f8-overhead';
+  overhead.visible = false;
+  group.add(overhead);
+  addRailing(group, atrium.outer.slice(start, end + 1).map(toWorld), ground);
+  addWalkway(group, overhead, ground, ceilingY, toWorld, canWalk);
+  addFrontages(group, blocks, ground, toWorld, canWalk);
+  return { group, overhead };
+}

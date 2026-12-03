@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { towerFootprints, massingTopY } from './massing.js';
 import { addTowerFacade, buildPodiumFacade } from './planFacade.js';
+import { buildF8Sample } from './planF8Sample.js';
 
 export const FLOOR_H = 4;
 export const SLAB_T = 0.3;
@@ -286,7 +287,22 @@ export function buildPlanFloors(plans, { align = null } = {}) {
 
     fg.visible = false;
     group.add(fg);
-    floors.push({ id: floor, index, y, group: fg, ceiling, units, hull, align: off || null, holes, holesPoly });
+    const floorModel = { id: floor, index, y, group: fg, ceiling, units, hull, align: off || null, holes, holesPoly };
+    floors.push(floorModel);
+    if (floor === 'f8') {
+      const sample = buildF8Sample({
+        blocks,
+        ground: y + SLAB_T,
+        ceilingY: y + FLOOR_H,
+        toWorld: ([px, py]) => [px + dx, -py - dz],
+        canWalk: (x, z, margin) => isWalkable({ floors }, floor, x, z, margin),
+        hasAtrium: blocks.some((b) => b.id === 'w001' && b.kind === 'void' && b.areaPx > VOID_HOLE_MIN),
+      });
+      if (sample) {
+        fg.add(sample.group);
+        floorModel.overhead = sample.overhead;
+      }
+    }
   });
 
   // —— 整体外壳（用户 2026-12-02：外壳要「一个光滑的整体」）——
@@ -411,6 +427,7 @@ export function setPlanLayout(model, floorId, { firstPerson = false, all = false
     const on = all ? true : (target ? f.id === target.id : false);
     f.group.visible = on;
     f.ceiling.visible = on && !all && firstPerson;
+    if (f.overhead) f.overhead.visible = f.ceiling.visible;
   }
   // 外壳裁剪：全部视图不裁；看单层时裁到该层顶面（墙以上的部分消失，等于「更高的楼层全隐藏」）
   model.setShellCut?.(all || !target ? null : target.y + FLOOR_H);

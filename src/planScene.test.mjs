@@ -2,6 +2,7 @@
 // 在 Node 中检验尺寸、坐标、可行走性与场景树；渲染观感由浏览器复核。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Box3 } from 'three';
 import {
   FLOOR_H, SLAB_T, SHOP_H, WALL_T, EYE_H, floorBaseY, planToWorld,
@@ -93,6 +94,31 @@ test('精修幕墙随裁层收起，塔楼挂件遵守取景高度', () => {
   setPlanLayout(model, null, { all: true });
   assert.equal(facade.visible, true);
   assert.equal(model.massing.visible, true);
+});
+
+test('8F 样板定位到 w001 和两间沿线铺位，走廊与洞口判定不变', () => {
+  const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+  const plan = read('../data/plans/f8/plan.json');
+  const { floors: align } = read('../data/plans/CALIBRATION.json');
+  const plans = ['f7', 'f8'].map((floor) => ({ floor, plan }));
+  const model = buildPlanFloors(plans, { align });
+  const floor = model.floors[1];
+  const sample = floor.group.children.find((child) => child.userData.kind === 'plan-f8-sample');
+  assert.equal(sample.userData.atrium, 'w001');
+  assert.deepEqual(sample.userData.frontages, ['b011', 'b003']);
+  assert.ok(sample.children.some((mesh) => mesh.userData.kind === 'plan-f8-railing-glass' && mesh.count > 0));
+  assert.ok(floor.overhead.children.some((mesh) => mesh.userData.kind === 'plan-f8-light-strip' && mesh.count > 0));
+  assert.equal(isWalkable(model, 'f8', 8, 6, 0.4), true);
+  assert.equal(isWalkable(model, 'f8', 8, 14, 0.4), false);
+
+  setPlanLayout(model, 'f8');
+  assert.equal(floor.group.visible, true);
+  assert.equal(floor.overhead.visible, false);
+  setPlanLayout(model, 'f8', { firstPerson: true });
+  assert.equal(floor.overhead.visible, true);
+  setPlanLayout(model, 'f7', { firstPerson: true });
+  assert.equal(floor.group.visible, false);
+  assert.equal(floor.overhead.visible, false);
 });
 
 test('点包含: 边界判定与多边形一致（凸包用）', () => {
