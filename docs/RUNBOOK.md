@@ -177,6 +177,7 @@ chrome --remote-debugging-port=9444 --remote-allow-origins='*' \
 
 # 3) 采集（视口由脚本用 setDeviceMetricsOverride 显式设定，不需要手调窗口大小）
 node scripts/check-fps.mjs --port 9444 --width 1440 --height 900
+node scripts/check-fps.mjs --port 9444 --width 1440 --height 900 --floor f8  # 新版首页 8F，切层后预热
 node scripts/check-fps.mjs --port 9444 --width 1440 --height 900 --out D:/tmp/fps-gpu.json
 node scripts/check-fps.mjs --port 9444 --json        # 只出 JSON，便于管道
 ```
