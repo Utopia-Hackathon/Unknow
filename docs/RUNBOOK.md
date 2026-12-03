@@ -160,6 +160,24 @@ node scripts/check-a13-ride.mjs --port 9444 --out /tmp/a13-ride --json   # 落 3
 
 `scripts/capture-a13-views.mjs` 是整组 A13 机位截图的取证脚本（四向外观 / 俯视 / 1–5F 不可点 / 入口行程），同样只适用于 `legacy.html`；它的 `manifest.json` 现在逐帧记录 `floor + pose`，不再出现「图都一样却报终点 f8」。
 
+### 新页导览 A13-4 取证（#147 路 B）
+
+新页 `/` 的导览走 **plan 坐标自足**（不读 `stores.json` 示意坐标）：门口点来自 `plan.json` 的 `corridors.doors`，吸附到 `isWalkable`，层间取各层走廊锚点连续上升。几何纯函数在 `src/planNavigation.js`（9 条单测），相机控制与外壳裁剪在 `src/planGuide.js`。
+
+```sh
+node --test src/planNavigation.test.mjs        # 纯函数单测（含「6/42 → 41/42」吸附复现）
+npx vite --port 4173                            # 或 npm run preview -- --port 4173
+
+# 用 Playwright 起 chromium 带调试端口（直接起 chrome 会 abort，见下方注意）
+node -e "import('/home/wuqi/.workbuddy/binaries/node/workspace/node_modules/playwright/index.js').then(async m=>{const b=await m.default.chromium.launch({headless:true,args:['--remote-debugging-port=9444','--remote-allow-origins=*','--use-gl=angle','--use-angle=gl','--enable-gpu','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:1440,height:900}});await p.goto('http://127.0.0.1:4173/');console.log('READY');await new Promise(()=>{})})" &
+
+node scripts/check-plan-guide.mjs --port 9444 --out /tmp/plan-guide --json
+```
+
+四条断言：动画期间全程 `floor=all`（不切层）／相机 y 单调不降、单帧跳变 <4.6m（不传送）／不同机位 >3（不卡住）／终点落 f6/f7/f8。退出码 `0` 全过 / `1` 有失败 / `2` 环境没准备好。
+
+**数据待补如实标**：入口门洞精确坐标在 plan 系无权威来源，起点取 1F 主走廊南缘可走点（UI 标「门洞精确坐标待现场核」），不混用 `building.js` 旧的 `ENTRANCES`；f1–f7 `names.json` 零命名，点店跳门口只对 f8 已命名店可用，其余返回 `ok:false`，不硬落。
+
 ### 帧率采集与判定（#19）
 
 `#19` 的判据是「1440×900 下 ≥ 30fps」。`scripts/check-fps.mjs` **只负责取数**，判定由 owner 对着下面的表做。工具不去"判通过"，因为一个核显读数不可能替代评委机读数——工具越界下结论，等于用一个不可迁移的数字冒充判据。

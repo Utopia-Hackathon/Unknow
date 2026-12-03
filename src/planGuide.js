@@ -1,0 +1,247 @@
+// 新页（/）导览动画控制器（#147 第 2 步 · 路 B，2026-12-03，C）
+//
+// 与旧页 src/guide.js 平行：旧页吃 floorLayouts/building 的旧契约系；
+// 本模块只吃 plan.json + CALIBRATION（路 B：plan 坐标自足），几何全部走 planNavigation.js。
+//
+// 两种推进方式：
+//   fromEntrance(store?) —— A13-4：从 1F 主走廊南缘出发，逐层沿锚点连续上行到目标店门口，
+//                           全程 floor='all'（不切层、不传送），到终点才切层；
+//   flyToStore(store)    —— 点店跳门口：f8 已命名店才有可信门口点，其余标「数据待补」。
+//
+// 红线：入口门洞的精确坐标在 plan 系没有权威来源，起点取 corridors.polys 的南缘可走点并如实标注，
+// 绝不混用 building.js 的旧契约系 ENTRANCES。
+
+import {
+  doorToWorld, snapToWalkable, matchStoreToBlock, doorTargetOf,
+  corridorAnchor, buildSameFloorRoute, buildCrossFloorRoute,
+} from './planNavigation.js';
+import { EYE_H, floorBaseY, isWalkable } from './planScene.js';
+
+const PATH_LIFT = 0.08;
+
+export function createPlanGuide({
+  scene, camera, controls, model, plans, align, namesByFloor = {},
+  onFloorChange, onStep, onMessage, onShellCut,
+}) {
+  const planByFloor = new Map(plans.map((p) => [p.floor, p.plan]));
+  const floorOrder = (id) => Number(String(id || '').replace(/^f/, '')) || 0;
+
+  let animation = null;
+  let visibleFloor = 'all';
+  let drawPathFactory = null;
+  let clearPathFactory = null;
+
+  // 导览路径可视化交给 planApp 注入（本模块不 import three，保持纯逻辑可单测）。
+  function drawPath(points) { drawPathFactory?.(points); }
+  function clearOverlay() { clearPathFactory?.(); }
+
+  function startRide(points, { finalFloor, label } = {}) {
+    if (!points || points.length === 0) return false;
+    clearOverlay();
+    drawPath(points);
+    // 跨层途中保持「全部」视图：否则切层会把上升过程切成瞬移。
+    if (points.some((p) => floorOrder(p.floor) !== floorOrder(points[0].floor))) {
+      onFloorChange?.('all');
+      visibleFloor = 'all';
+      // 收起外壳：不剖切时相机在楼内看到的是灰墙内表面，看不出「在上行」。
+      onShellCut?.(true);
+    }
+    animation = { points, index: 0, t: 0, finalFloor, label };
+    onStep?.(points[0], 0, points.length);
+    return true;
+  }
+
+  /**
+   * 退后站定：从门口点沿「门←质心」方向后退，直到能框住店面。
+   * 直接站在吸附点上，镜头贴脸只能看到一面墙（旧页 standPointFor 踩过同样的问题）。
+   * 退的距离逐步加大，每一步都要 isWalkable；退不开就退回门口点（不硬穿店铺）。
+   */
+  function standOff(model, floorId, target) {
+    const c = target.blockCenter;
+    if (!c) return { x: target.x, z: target.z, lookAt: { x: target.x, y: target.y + 1.5, z: target.z } };
+    const dx = target.x - c[0];
+    const dz = target.z - c[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    let best = { x: target.x, z: target.z, d: 0 };
+    for (let d = 1.5; d <= 6; d += 0.5) {
+      const x = target.x + ux * d;
+      const z = target.z + uz * d;
+      if (!isWalkable(model, floorId, x, z, 0.35)) break;
+      best = { x, z, d };
+    }
+    return {
+      x: best.x, z: best.z,
+      lookAt: { x: c[0], y: target.y + 1.5, z: c[1] }, // 看向店铺质心，而不是门口那面墙
+      d: best.d,
+    };
+  }
+
+  /** 解析某店的门口终点；返回 ok:false 时调用方必须显示「数据待补」。 */
+  function resolveTarget(store) {
+    const floor = store?.floor;
+    const plan = planByFloor.get(floor);
+    if (!plan) return { ok: false, reason: '该层还没有平面数据' };
+    const match = matchStoreToBlock(store, namesByFloor[floor]?.blocks || {});
+    if (!match) return { ok: false, reason: '该店在新平面上还没有命名块' };
+    if (match.ambiguous) return { ok: false, reason: `店名对应多个块（${match.ties.join(' / ')}），数据待补` };
+    const t = doorTargetOf(model, floor, plan, align[floor], match.id, namesByFloor[floor]?.blocks);
+    if (!t.ok) return { ok: false, reason: t.reason };
+    return { ...t, store, match };
+  }
+
+  /**
+   * A13-4：从 1F 主走廊南缘连续上行到目标店。
+   * 不传 store 时只走到 6F 主走廊（A13-4 的「进入并上到 6F 以上」下限）。
+   */
+  function fromEntrance(store = null) {
+    const f1plan = planByFloor.get('f1');
+    if (!f1plan) return { ok: false, reason: '没有 1F 平面数据' };
+    const entrance = corridorAnchor(model, 'f1', f1plan, align.f1, { prefer: 'south' });
+    if (!entrance) return { ok: false, reason: '1F 主走廊没有可走起点，数据待补' };
+
+    let target = null;
+    if (store) {
+      const r = resolveTarget(store);
+      if (!r.ok) return r;
+      target = r;
+    } else {
+      // 无目标店：上到 6F 走廊
+      const f6plan = planByFloor.get('f6');
+      const a = f6plan ? corridorAnchor(model, 'f6', f6plan, align.f6, { prefer: 'center' }) : null;
+      if (!a) return { ok: false, reason: '6F 主走廊没有可走落点，数据待补' };
+      target = { floor: 'f6', x: a.x, z: a.z, note: a.note };
+    }
+
+    // 每层取一个走廊锚点作为层间折点；落点都来自 plan 面，不是编坐标。
+    const anchors = { f1: entrance };
+    const lo = 2;
+    const hi = floorOrder(target.floor);
+    for (let n = lo; n <= hi; n += 1) {
+      const p = planByFloor.get(`f${n}`);
+      const a = p ? corridorAnchor(model, `f${n}`, p, align[`f${n}`], { prefer: 'center' }) : null;
+      if (a) anchors[`f${n}`] = a;
+    }
+    const cross = buildCrossFloorRoute(model, anchors, 'f1', target.floor);
+    if (cross.length < 2) return { ok: false, reason: '跨层折点不足，数据待补' };
+
+    // 末段：从目标层走廊锚点走到店门口，节点过 isWalkable 二次过滤。
+    // buildSameFloorRoute 只产出平面点，必须补 y——否则最后一段 b.y-a.y = NaN，相机会变 NaN。
+    const last = cross[cross.length - 1];
+    const tailY = floorBaseY(floorOrder(target.floor) - 1) + PATH_LIFT;
+    // 末点用「退后站定」：直接站门口会贴脸看墙，退几步才看得见店面。
+    // 无目标店（走廊锚点）时没有 blockCenter，就用锚点本身，别调 standOff（否则 lookAt.y 会 NaN）。
+    const stand = target.blockCenter
+      ? standOff(model, target.floor, { ...target, y: tailY })
+      : { x: target.x, z: target.z, lookAt: { x: target.x, y: tailY + 1.5, z: target.z } };
+    const tail = buildSameFloorRoute(model, target.floor, { x: last.x, z: last.z }, { x: stand.x, z: stand.z })
+      .map((p) => ({ ...p, y: tailY }));
+    const points = [...cross, ...tail.slice(1)];
+    points[points.length - 1] = {
+      ...points[points.length - 1],
+      lookAt: stand.lookAt,
+      store: target.store || null,
+    };
+    return {
+      ok: startRide(points, { finalFloor: target.floor, label: target.store?.name || `${target.floor.toUpperCase()} 走廊` }),
+      startNote: entrance.note,
+    };
+  }
+
+  /** 点店跳门口：只覆盖 f8 已命名店；奇义/缺名一律「数据待补」。 */
+  function flyToStore(store) {
+    const r = resolveTarget(store);
+    if (!r.ok) return r;
+    const y = floorBaseY(floorOrder(r.floor) - 1);
+    // 退后站定：镜头看店面，而不是贴脸看门口那面墙。
+    const stand = standOff(model, r.floor, { ...r, y });
+    const point = {
+      x: stand.x, z: stand.z, y: y + PATH_LIFT, floor: r.floor,
+      lookAt: stand.lookAt,
+      store,
+    };
+    if (visibleFloor !== 'all' && visibleFloor !== r.floor) onFloorChange?.(r.floor);
+    return { ok: startRide([point], { finalFloor: r.floor, label: store.name }), target: { ...r, stand } };
+  }
+
+  /** 同层导览：两店之间（都在 f8 已命名）沿走廊折线走。 */
+  function guideBetween(fromStore, toStore) {
+    const a = resolveTarget(fromStore);
+    const b = resolveTarget(toStore);
+    if (!a.ok || !b.ok || a.floor !== b.floor) return { ok: false, reason: '两店不在同一层或数据待补' };
+    const stand = standOff(model, b.floor, { ...b, y: floorBaseY(floorOrder(b.floor) - 1) });
+    const pts = buildSameFloorRoute(model, a.floor, { x: a.x, z: a.z }, { x: stand.x, z: stand.z })
+      .map((p) => ({ ...p, y: floorBaseY(floorOrder(a.floor) - 1) + PATH_LIFT }));
+    pts[pts.length - 1].lookAt = stand.lookAt;
+    return { ok: startRide(pts, { finalFloor: b.floor, label: `${fromStore.name} → ${toStore.name}` }) };
+  }
+
+  function setPathFactory(draw, clear) { drawPathFactory = draw; clearPathFactory = clear; }
+
+  function cancel() {
+    animation = null;
+    clearOverlay();
+    onShellCut?.(false);
+  }
+
+  function isAnimating() { return !!animation; }
+
+  /** 动画收尾：恢复外壳（按当前层重新裁）+ 切到目标层。 */
+  function finish(final) {
+    animation = null;
+    clearOverlay();
+    onShellCut?.(false);
+    if (final && visibleFloor !== final) {
+      onFloorChange?.(final);
+      visibleFloor = final;
+    }
+  }
+
+  /** 每帧推进；返回是否仍在动画中。全程相机 y 由 waypoints 插值，不切层不传送。 */
+  function update(dt) {
+    if (!animation) return false;
+    const wp = animation.points;
+    if (animation.index >= wp.length - 1 && animation.t >= 1) {
+      finish(animation.finalFloor);
+      return false;
+    }
+    const i = animation.index;
+    const a = wp[i];
+    const b = wp[Math.min(i + 1, wp.length - 1)];
+    const segLen = Math.hypot(b.x - a.x, b.z - a.z, b.y - a.y) || 1;
+    animation.t = Math.min(1, animation.t + (dt * 6.5) / Math.max(segLen, 2.2));
+    const k = animation.t * animation.t * (3 - 2 * animation.t);
+
+    camera.position.x = a.x + (b.x - a.x) * k;
+    camera.position.y = a.y + (b.y - a.y) * k + EYE_H;
+    camera.position.z = a.z + (b.z - a.z) * k;
+
+    const la = b.lookAt || a.lookAt;
+    if (la) {
+      controls?.target?.set(la.x, la.y, la.z);
+    } else {
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len = Math.hypot(dx, dz) || 1;
+      controls?.target?.set(b.x + (dx / len) * 4, b.y + 1.2, b.z + (dz / len) * 4);
+    }
+    controls?.update?.();
+
+    if (animation.t >= 1) {
+      animation.index += 1;
+      animation.t = 0;
+      if (animation.index >= wp.length - 1) {
+        finish(animation.finalFloor);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  return {
+    fromEntrance, flyToStore, guideBetween, resolveTarget,
+    update, isAnimating, cancel, setPathFactory,
+    setVisibleFloor: (id) => { visibleFloor = id; },
+  };
+}

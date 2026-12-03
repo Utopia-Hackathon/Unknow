@@ -47,6 +47,8 @@ jobs:
         run: node --test scripts/register-plans.test.mjs
       - name: 新平面 ↔ 点位对应报告可生成
         run: node scripts/register-plans.mjs --json > /dev/null
+      - name: 新页导览几何单测（#147 路 B）
+        run: node --test src/planNavigation.test.mjs
 
   engine:
     name: engine · 决策引擎契约与单测
