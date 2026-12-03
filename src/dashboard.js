@@ -216,7 +216,8 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   scenarioSec.appendChild(el('h3', '', '假设推演：如果……会怎样'));
   const controls = el('div', 'dash-controls');
   controls.innerHTML =
-    '<label>增加 6 人桌（大桌） <input type="range" id="dash-add" min="0" max="8" value="0" /><span id="dash-add-v">0</span> 张</label>' +
+    // #140：不再固定加 6 人桌，改为「按瓶颈桌型配桌」——加在当下真正卡住的那一档上
+    '<label>增加座位（按瓶颈桌型） <input type="range" id="dash-add" min="0" max="8" value="0" /><span id="dash-add-v">0</span> 张</label>' +
     '<label>降低到达率 <input type="range" id="dash-drop" min="0" max="50" value="0" /><span id="dash-drop-v">0</span>%</label>' +
     '<label>延长容忍 <input type="range" id="dash-patience" min="0" max="30" value="10" /><span id="dash-patience-v">10</span> 分钟</label>';
   scenarioSec.appendChild(controls);
@@ -240,12 +241,27 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
   };
   [addInput, dropInput, patienceInput].forEach((i) => i.addEventListener('input', syncLabels));
 
+  /** 说清「这次加到了哪几档桌」以及是否已饱和（#140：高段要么有边际、要么明确标注饱和）。 */
+  function planNote(plan, requested) {
+    if (!plan || plan.requestedSeats == null) return '';
+    const added = (plan.addTables || []).filter((t) => t.count > 0);
+    const total = added.reduce((n, t) => n + t.count, 0);
+    const labels = added.map((t) => `${t.seats} 人桌 ×${t.count}`).join('、');
+    if (!requested) return '<div class="dash-note">未加桌：仅按其他参数推演。</div>';
+    if (!total) {
+      return '<div class="dash-note">已饱和：再加桌不再降低流失（剩余流失来自等待超时，与桌数无关）。</div>';
+    }
+    const rest = requested - total;
+    return `<div class="dash-note">本次加桌：${labels}${rest > 0
+      ? `；其余 ${rest} 张已饱和（再加不降流失，剩余流失来自等待超时）` : ''}</div>`;
+  }
+
   function runScenario() {
     const addCount = Number(addInput.value);
     const params = {
-      // 按「6 人桌」加：流失主力是 4–6 人大桌客人，只加 2 人桌接不住、拖滑块看不到变化。
-      // 传 0 时 parseTables 会过滤掉，等价于不加桌。
-      addTables: addCount > 0 ? { '6人桌': addCount } : 0,
+      // #140 根治口径：addSeats 交给引擎按瓶颈逐张配桌（2/4/6 人桌里选当下最有效的一档），
+      // 不再固定加 6 人桌；饱和时引擎只返回实际能加的张数，界面据 result.plan 说明。
+      addSeats: addCount,
       dropArrivalRate: Number(dropInput.value) / 100,
       extendPatience: Number(patienceInput.value),
     };
@@ -260,7 +276,8 @@ export function createDashboard({ root, stores = [], onStoreFocus = null }) {
       `<div><span>启用后</span><b>${pct(after.lossRate)}</b></div>` +
       `<div class="dash-delta">流失率 ${signedPct(delta.lossRate)}</div>` +
       `</div>` +
-      `<div class="dash-facts"><span>delta = after − before</span><span>模拟数据 · 非真实经营</span></div>`;
+      `<div class="dash-facts"><span>delta = after − before</span><span>模拟数据 · 非真实经营</span></div>` +
+      planNote(result.plan, addCount);
 
     // AI 建议（Issue #50）：规则引擎，切换参数即重算
     const advice = advisor({ metrics: world.getMetrics(), scenario: params, baseline: result.before });
