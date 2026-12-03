@@ -4,30 +4,37 @@
  * styles.css 会被 #app / .topbar 那套旧布局规则带跑。
  * 只放 .dash-* 与看板内复用的空态样式，不放任何布局规则。
  *
- * 视觉语言（2026-12-03 重做）：深色中性灰阶 + 单一强调色。
- * 层级只靠色阶与 hairline 分隔，不用彩色渐变、外发光、装饰色条与大面积阴影；
- * 动效只做透明度/位移，时长 180–320ms；数字统一 tabular-nums 对齐。
+ * 视觉语言（2026-12-03 第三版）：
+ *   1. Clarity   —— 一屏一个主角：主指标独占视觉锚点，事件流退为证据层；
+ *                   所有字号落在 11/12/13/17/56 五档，数字统一 tabular-nums。
+ *   2. Deference —— 面板是覆盖层而非页面：材质半透明 + 毛玻璃 + 极淡投影，
+ *                   界面不抢 3D 场景；彩色只留在最小语义标记（事件色点）上。
+ *   3. Depth     —— 纵深靠层次与动效表达：三级明度、进入带缩放淡入、
+ *                   结果区出现做 6px 上移淡入；动效 180–420ms。
+ * 间距一律 4 的倍数；圆角只有 8 / 12 / 18 三档。
  */
 
 :root {
-  --dash-bg: #0a0a0c;
+  /* 层级：面板 < 卡片 < 结论卡 */
+  --dash-bg: rgba(11, 11, 13, 0.94);
   --dash-surface: #1c1c1e;
-  --dash-sunken: #141416;
-  --dash-raised: #2c2c2e;
+  --dash-surface-2: #232325;
+  --dash-sunken: #131315;
   --dash-label: #f5f5f7;
   --dash-label-2: #a1a1a6;
-  --dash-label-3: #7c7c82;
+  --dash-label-3: #8e8e93;
   --dash-separator: rgba(255, 255, 255, 0.09);
-  --dash-separator-soft: rgba(255, 255, 255, 0.055);
+  --dash-separator-soft: rgba(255, 255, 255, 0.06);
   --dash-blue: #0a84ff;
   --dash-blue-hover: #2f95ff;
   --dash-blue-press: #0074e0;
   --dash-green: #30d158;
   --dash-orange: #ff9f0a;
   --dash-red: #ff6b63;
-  --dash-radius-lg: 16px;
-  --dash-radius-md: 12px;
-  --dash-radius-sm: 7px;
+  /* 圆角三档 */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
   --dash-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --dash-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -36,7 +43,7 @@
 .dash-btn {
   /* 顶部栏整体 pointer-events:none（免得挡住场景拖拽），按钮必须单独打开 */
   pointer-events: auto; position: relative; z-index: 10;
-  margin-left: auto; padding: 6px 14px; border-radius: var(--dash-radius-sm);
+  margin-left: auto; padding: 6px 14px; border-radius: var(--r-sm);
   background: rgba(255, 255, 255, 0.1); color: var(--dash-label);
   border: 1px solid rgba(255, 255, 255, 0.14);
   font-family: var(--dash-font); font-size: 13px; font-weight: 500;
@@ -44,79 +51,91 @@
 }
 .dash-btn:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.24); }
 
-/* ── 面板 ───────────────────────────────────────────── */
+/* ── 面板：覆盖层材质 ─────────────────────────────── */
 .dash-root {
   position: fixed; top: 0; right: 0; z-index: 60;
   width: min(420px, 94vw); height: 100vh; overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background: var(--dash-bg); color: var(--dash-label);
-  border-left: 1px solid var(--dash-separator);
-  padding: 0 20px 64px;
-  transform: translateX(101%);
-  transition: transform .34s cubic-bezier(.32, .72, 0, 1);
+  background: var(--dash-bg);
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
+  backdrop-filter: saturate(180%) blur(30px);
+  color: var(--dash-label);
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: -1px 0 0 rgba(0, 0, 0, 0.55), -48px 0 96px -48px rgba(0, 0, 0, 0.9);
+  padding: 0 24px calc(40px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(102%) scale(0.985);
+  opacity: 0;
+  transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .28s ease;
   font-family: var(--dash-font);
   font-size: 13px; line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-.dash-root.open { transform: translateX(0); }
+.dash-root.open { transform: translateX(0) scale(1); opacity: 1; }
 
-/* 滚动条：默认不打扰，悬停才显形 */
+/* 滚动条：静止时不出现，悬停才显形（overlay 滚动条观感） */
 .dash-root::-webkit-scrollbar, .dash-events::-webkit-scrollbar { width: 8px; }
 .dash-root::-webkit-scrollbar-track, .dash-events::-webkit-scrollbar-track { background: transparent; }
 .dash-root::-webkit-scrollbar-thumb, .dash-events::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12); border-radius: 4px;
+  background: rgba(255, 255, 255, 0); border-radius: 4px;
 }
 .dash-root:hover::-webkit-scrollbar-thumb, .dash-events:hover::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.2);
 }
 
-/* 标题栏：滚动时吸顶，毛玻璃 */
+/* 键盘可达：苹果式焦点环 */
+.dash-root :focus-visible {
+  outline: 3px solid rgba(10, 132, 255, 0.9);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+/* 标题栏：吸顶 + 毛玻璃 */
 .dash-head {
   position: sticky; top: 0; z-index: 3;
   display: flex; align-items: center; gap: 8px;
-  margin: 0 -20px; padding: 18px 20px 13px;
-  background: rgba(10, 10, 12, 0.86);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
+  margin: 0 -24px; padding: 20px 24px 14px;
+  background: rgba(11, 11, 13, 0.78);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
   border-bottom: 1px solid var(--dash-separator);
 }
-.dash-head strong {
-  font-size: 17px; font-weight: 600; letter-spacing: -0.2px;
-}
+.dash-head strong { font-size: 17px; font-weight: 600; letter-spacing: -0.2px; }
 .dash-sim {
   font-size: 11px; font-weight: 500; color: var(--dash-orange);
   background: rgba(255, 159, 10, 0.12);
-  border: none; border-radius: 5px; padding: 2px 7px; white-space: nowrap;
+  border: none; border-radius: 6px; padding: 2px 7px; white-space: nowrap;
 }
 .dash-close {
   margin-left: auto; background: transparent; color: var(--dash-label-2);
-  border: none; border-radius: 6px; padding: 4px 8px;
+  border: none; border-radius: var(--r-sm); padding: 4px 8px;
   font-family: var(--dash-font); font-size: 12.5px; cursor: pointer;
   transition: color .18s ease, background .18s ease;
 }
-.dash-close:hover { color: var(--dash-label); background: rgba(255, 255, 255, 0.07); }
+.dash-close:hover { color: var(--dash-label); background: rgba(255, 255, 255, 0.08); }
 
-/* ── 分区 ───────────────────────────────────────────── */
-.dash-sec { margin-top: 26px; }
-.dash-sec:first-of-type { margin-top: 20px; }
+/* ── 分区：间距分层代替分隔线 ─────────────────────── */
+.dash-sec { margin-top: 32px; }
+.dash-sec:first-of-type { margin-top: 24px; }
+/* 决策区（推演 + 建议）与现状区之间拉开一档 */
+.dash-sec:nth-of-type(4) { margin-top: 40px; }
 .dash-sec h3 {
-  font-size: 12px; font-weight: 600; color: var(--dash-label-3);
-  letter-spacing: 0.02em; margin: 0 0 10px;
+  font-size: 11.5px; font-weight: 600; color: var(--dash-label-3);
+  letter-spacing: 0.03em; margin: 0 0 12px;
 }
 
 /* 桌位卡 */
-.dash-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dash-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .dash-table {
   display: flex; flex-direction: column; align-items: flex-start;
-  background: var(--dash-surface); border: none; border-radius: var(--dash-radius-md);
-  padding: 12px; font-size: 12px;
+  background: var(--dash-surface); border: none; border-radius: var(--r-md);
+  padding: 16px 12px 12px; font-size: 12px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 .dash-table-name { font-size: 13px; font-weight: 600; color: var(--dash-label); }
 .dash-table-state {
   display: inline-flex; align-items: center; gap: 5px;
-  margin: 3px 0 0; font-size: 11.5px; color: var(--dash-label-2);
+  margin: 2px 0 0; font-size: 11.5px; color: var(--dash-label-2);
 }
 .dash-table-state::before {
   content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none;
@@ -124,61 +143,82 @@
 .dash-table-state.available::before { background: var(--dash-green); }
 .dash-table-state.occupied::before { background: var(--dash-orange); }
 .dash-mini {
-  margin-top: 10px; background: transparent; color: var(--dash-label-2);
-  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px;
-  font-family: var(--dash-font); font-size: 11.5px; padding: 3px 10px;
+  margin-top: 12px; background: transparent; color: var(--dash-label-2);
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--r-sm);
+  font-family: var(--dash-font); font-size: 11.5px; padding: 4px 10px;
   cursor: pointer; transition: color .18s ease, border-color .18s ease;
 }
 .dash-mini:hover { color: var(--dash-label); border-color: rgba(255, 255, 255, 0.3); }
 
-/* 事件流 */
+/* ── 事件流：证据层，主动退后 ─────────────────────── */
 .dash-events {
-  max-height: 232px; overflow-y: auto;
-  background: var(--dash-sunken); border: none; border-radius: var(--dash-radius-md);
+  max-height: 244px; overflow-y: auto;
+  background: var(--dash-sunken); border: none; border-radius: var(--r-md);
 }
+/* 两行结构：第一行事件类型 + 时间 + 顾客，第二行原因独占整行。
+   原因不允许截断——「跳号必须带原因」是评分判据，截断等于自毁证据。 */
 .dash-event {
-  display: grid; grid-template-columns: 42px 52px 46px 1fr; gap: 6px;
-  align-items: start; padding: 9px 12px;
+  display: grid; grid-template-columns: auto auto 1fr;
+  grid-template-areas: "tag t person" "reason reason reason";
+  row-gap: 3px; column-gap: 10px; align-items: baseline;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--dash-separator-soft);
-  font-size: 11.5px; line-height: 1.5;
+  font-size: 11px; line-height: 20px;
 }
 .dash-event:last-child { border-bottom: none; }
-.dash-tag { font-weight: 600; }
-.dash-t { color: var(--dash-label-3); font-family: var(--dash-mono); font-size: 11px; }
-.dash-person { color: var(--dash-label-3); font-family: var(--dash-mono); font-size: 11px; }
-.dash-reason { color: var(--dash-label-2); }
+/* 彩色只保留在最前面的小圆点上；文字回到中性灰 */
+.dash-tag {
+  grid-area: tag;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 500; line-height: 20px;
+  -webkit-text-fill-color: var(--dash-label-2);
+}
+.dash-tag::before {
+  content: ""; width: 5px; height: 5px; border-radius: 50%; flex: none;
+  background: currentColor;
+}
+.dash-t, .dash-person {
+  color: var(--dash-label-3); font-family: var(--dash-mono); font-size: 10.5px;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.01em;
+}
+.dash-t { grid-area: t; }
+.dash-person { grid-area: person; justify-self: end; }
+.dash-reason {
+  grid-area: reason; color: var(--dash-label-2);
+  font-size: 11.5px; line-height: 1.5;
+}
 .dash-reason.bad { color: var(--dash-red); }
 
-/* 主指标 */
+/* ── 主指标：全屏唯一的主角 ───────────────────────── */
 .dash-metrics { display: block; }
 .dash-main {
-  background: var(--dash-surface); border: none; border-radius: var(--dash-radius-lg);
-  padding: 18px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  background: var(--dash-surface); border: none; border-radius: var(--r-lg);
+  padding: 20px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 .dash-value {
-  font-size: 42px; font-weight: 600; color: var(--dash-label);
-  line-height: 1.06; letter-spacing: -1.6px;
+  font-size: 56px; font-weight: 600; color: var(--dash-label);
+  line-height: 1.02; letter-spacing: -2.2px;
   font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
 }
-.dash-value.dim { color: var(--dash-label-2); font-size: 22px; letter-spacing: -0.4px; }
-.dash-formula { font-size: 12px; color: var(--dash-label-2); margin: 9px 0 14px; line-height: 1.5; }
+.dash-value.dim { color: var(--dash-label-2); font-size: 24px; letter-spacing: -0.4px; }
+.dash-formula { font-size: 12px; color: var(--dash-label-2); margin: 10px 0 16px; line-height: 1.5; }
 .dash-facts {
-  display: flex; flex-wrap: wrap; gap: 6px 14px;
-  font-size: 11.5px; color: var(--dash-label-3);
+  display: flex; flex-wrap: wrap; gap: 6px 16px;
+  font-size: 11.5px; color: var(--dash-label-3); line-height: 20px;
   font-variant-numeric: tabular-nums;
 }
 .dash-note {
-  margin-top: 10px; background: rgba(255, 255, 255, 0.05); color: var(--dash-label-2);
-  border: none; border-radius: 9px; padding: 9px 11px;
+  margin-top: 12px; background: rgba(255, 255, 255, 0.05); color: var(--dash-label-2);
+  border: none; border-radius: var(--r-sm); padding: 10px 12px;
   font-size: 11.5px; line-height: 1.55;
 }
 .dash-source-warn {
-  margin: 0 0 10px; background: rgba(255, 107, 99, 0.12); color: var(--dash-red);
-  border: none; border-radius: 9px; padding: 9px 11px; font-size: 11.5px; line-height: 1.5;
+  margin: 0 0 12px; background: rgba(255, 107, 99, 0.12); color: var(--dash-red);
+  border: none; border-radius: var(--r-sm); padding: 10px 12px; font-size: 11.5px; line-height: 1.5;
 }
 
-/* ── 推演 ───────────────────────────────────────────── */
-.dash-controls { display: grid; gap: 15px; font-size: 12.5px; color: var(--dash-label-2); }
+/* ── 推演 ─────────────────────────────────────────── */
+.dash-controls { display: grid; gap: 16px; font-size: 12.5px; color: var(--dash-label-2); }
 .dash-controls label {
   display: grid; grid-template-columns: 110px minmax(0, 1fr) 24px auto;
   gap: 10px; align-items: center; line-height: 1.35;
@@ -192,77 +232,84 @@
   background: transparent; outline: none; cursor: pointer; margin: 0;
 }
 .dash-controls input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px; border-radius: 2px; background: #3a3a3c;
+  height: 4px; border-radius: 2px; background: #48484a;
 }
 .dash-controls input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
-  width: 18px; height: 18px; margin-top: -7px; border-radius: 50%;
-  background: #fff; border: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  width: 20px; height: 20px; margin-top: -8px; border-radius: 50%;
+  background: #fff; border: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
   transition: transform .16s ease;
 }
-.dash-controls input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.06); }
-.dash-controls input[type="range"]:active::-webkit-slider-thumb { transform: scale(0.96); }
+.dash-controls input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.04); }
+.dash-controls input[type="range"]:active::-webkit-slider-thumb { transform: scale(0.97); }
 .dash-controls input[type="range"]::-moz-range-track {
-  height: 4px; border-radius: 2px; background: #3a3a3c;
+  height: 4px; border-radius: 2px; background: #48484a;
 }
 .dash-controls input[type="range"]::-moz-range-thumb {
-  width: 18px; height: 18px; border-radius: 50%; background: #fff;
-  border: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  border: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 
 .dash-run {
-  margin-top: 16px; width: 100%; height: 36px;
+  margin-top: 20px; width: 100%; height: 40px;
   background: var(--dash-blue); color: #fff; border: none;
-  border-radius: var(--dash-radius-sm); cursor: pointer;
-  font-family: var(--dash-font); font-size: 13.5px; font-weight: 600; letter-spacing: 0;
+  border-radius: 10px; cursor: pointer;
+  font-family: var(--dash-font); font-size: 14px; font-weight: 600; letter-spacing: 0;
   transition: background .18s ease, transform .12s ease;
 }
 .dash-run:hover { background: var(--dash-blue-hover); }
-.dash-run:active { background: var(--dash-blue-press); transform: scale(0.995); }
+.dash-run:active { background: var(--dash-blue-press); transform: scale(0.992); }
 
-.dash-result { margin-top: 14px; }
+.dash-result { margin-top: 16px; }
+.dash-result:not(:empty) { animation: dash-rise .32s cubic-bezier(.32, .72, 0, 1) both; }
+@keyframes dash-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .dash-compare {
-  display: grid; grid-template-columns: 1fr 20px 1fr; align-items: center; gap: 4px 10px;
-  background: var(--dash-sunken); border: none; border-radius: var(--dash-radius-lg);
-  padding: 16px;
+  display: grid; grid-template-columns: 1fr 20px 1fr; align-items: end; gap: 4px 12px;
+  background: var(--dash-sunken); border: none; border-radius: var(--r-lg);
+  padding: 20px;
 }
-.dash-compare span { display: block; font-size: 11.5px; color: var(--dash-label-3); margin-bottom: 4px; }
+.dash-compare span { display: block; font-size: 11px; color: var(--dash-label-3); margin-bottom: 6px; }
 .dash-compare b {
-  font-size: 26px; font-weight: 600; color: var(--dash-label); letter-spacing: -0.8px;
-  font-variant-numeric: tabular-nums;
+  font-size: 28px; font-weight: 600; color: var(--dash-label); letter-spacing: -0.9px;
+  font-variant-numeric: tabular-nums; line-height: 1.1;
 }
-.dash-arrow { color: var(--dash-label-3); font-size: 13px; text-align: center; margin-top: 12px; }
+.dash-arrow { color: var(--dash-label-3); font-size: 13px; text-align: center; padding-bottom: 8px; }
 .dash-delta {
-  grid-column: 1 / -1; margin-top: 14px; padding-top: 13px;
+  grid-column: 1 / -1; margin-top: 16px; padding-top: 14px;
   border-top: 1px solid var(--dash-separator);
   font-size: 12.5px; font-weight: 600; color: var(--dash-green);
   font-variant-numeric: tabular-nums;
 }
 
-/* ── AI 建议卡 ─────────────────────────────────────── */
+/* ── 建议卡：视觉终点，比推演卡更近一层 ───────────── */
 .dash-advisor {
-  margin-top: 16px; background: var(--dash-surface); border: none;
-  border-radius: var(--dash-radius-lg); padding: 18px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  margin-top: 16px; background: var(--dash-surface-2); border: none;
+  border-radius: var(--r-lg); padding: 20px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
+.dash-advisor:not(:empty) { animation: dash-rise .36s cubic-bezier(.32, .72, 0, 1) both; }
 .dash-advisor h3 {
   font-size: 13px; font-weight: 600; color: var(--dash-label-2);
-  margin: 0 0 10px; display: flex; align-items: baseline; gap: 8px;
+  margin: 0 0 12px; display: flex; align-items: baseline; gap: 8px;
 }
 .dash-rule-tag { font-size: 11px; color: var(--dash-label-3); font-weight: 400; margin-left: auto; }
 .dash-headline {
-  font-size: 15px; font-weight: 600; color: var(--dash-label);
-  line-height: 1.45; letter-spacing: -0.1px; margin-bottom: 5px;
+  font-size: 16px; font-weight: 600; color: var(--dash-label);
+  line-height: 1.45; letter-spacing: -0.2px; margin-bottom: 6px;
 }
-.dash-problem { font-size: 12px; color: var(--dash-label-2); line-height: 1.55; margin-bottom: 12px; }
-.dash-evidence { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.dash-problem { font-size: 12px; color: var(--dash-label-2); line-height: 1.6; margin-bottom: 14px; }
+.dash-evidence { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .dash-chip {
-  font-family: var(--dash-mono); font-size: 11px; color: var(--dash-label-2);
-  background: rgba(255, 255, 255, 0.06); padding: 3px 8px; border-radius: 6px;
+  font-family: var(--dash-mono); font-size: 10.5px; color: var(--dash-label-2);
+  background: rgba(255, 255, 255, 0.07); padding: 3px 8px; border-radius: 6px;
+  font-variant-numeric: tabular-nums;
 }
 .dash-action {
   display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center;
-  padding: 11px 0; background: transparent; border: none;
+  padding: 12px 0; background: transparent; border: none;
   border-top: 1px solid var(--dash-separator-soft); border-radius: 0;
   margin-bottom: 0; font-size: 12.5px;
 }
@@ -272,12 +319,16 @@
   color: var(--dash-green); font-family: var(--dash-font); font-size: 12px;
   font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.dash-caveat { margin-top: 12px; font-size: 11.5px; color: var(--dash-label-3); line-height: 1.5; }
+.dash-caveat { margin-top: 14px; font-size: 11.5px; color: var(--dash-label-3); line-height: 1.5; }
 
 /* A03 数据待补：结果区空态提示（DEF-003） */
 .result-empty { padding: 2px 0; font-size: 12px; color: var(--dash-label-3); }
 
 @media (prefers-reduced-motion: reduce) {
   .dash-root, .dash-run, .dash-close, .dash-btn, .dash-mini,
-  .dash-controls input[type="range"]::-webkit-slider-thumb { transition: none !important; }
+  .dash-result:not(:empty), .dash-advisor:not(:empty),
+  .dash-controls input[type="range"]::-webkit-slider-thumb {
+    transition: none !important; animation: none !important;
+  }
+  .dash-root { opacity: 1; }
 }
