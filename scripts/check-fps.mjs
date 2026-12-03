@@ -45,6 +45,7 @@ const DEFAULTS = {
   width: 1440,
   height: 900,
   dpr: 1,
+  floor: null,
   minSamples: 120,   // perf.js 的 sampleWindow 就是 120：环形窗口滚动到这里，加载期长帧已挤出
   seconds: 30,       // 等样本的上限，不是采样时长；中途够了就提前返回。
                      // 30 而不是 15：低性能机上 L0 可能只有 ~9fps，攒 120 帧要 13s+，
@@ -79,6 +80,13 @@ function parseArgs(argv) {
     else if (a === '--width') o.width = num(argv[++i], '--width');
     else if (a === '--height') o.height = num(argv[++i], '--height');
     else if (a === '--dpr') o.dpr = num(argv[++i], '--dpr');
+    else if (a === '--floor') {
+      o.floor = argv[++i];
+      if (!/^f[1-8]$/.test(o.floor)) {
+        console.error('--floor 需要楼层 f1 到 f8');
+        process.exit(2);
+      }
+    }
     else if (a === '--min-samples') o.minSamples = num(argv[++i], '--min-samples');
     else if (a === '--seconds') o.seconds = num(argv[++i], '--seconds');
     else if (a === '--warmup') {
@@ -102,6 +110,7 @@ function parseArgs(argv) {
           '  --url <url>        目标页，默认 http://127.0.0.1:4173/?debug=1（?debug=1 才会挂 window.__perf）',
           '  --width/--height   视口，默认 1440×900（判据工况，务必别省）',
           '  --dpr <n>          设备像素比，默认 1',
+          '  --floor <f1-f8>    首页楼层，切层后预热；省略则用默认视图',
           '  --min-samples <n>  样本下限，默认 120',
           '  --seconds <n>      等样本上限秒数，默认 30（不是采样时长；攒够即返回）',
           '  --warmup <n>       导航后空等 n 秒再采样，默认 8（0 = 不预热，读数会含首屏加载长帧）',
@@ -284,6 +293,25 @@ async function main() {
   await sleep(600);
   await applyViewport(send, opt);
 
+  if (opt.floor) {
+    const selector = JSON.stringify(`#floor-bar button[data-floor="${opt.floor}"]`);
+    const until = Date.now() + 12000;
+    let selected = false;
+    while (!selected && Date.now() < until) {
+      selected = await evaluate(`(() => {
+        const button = window.__scene3d && document.querySelector(${selector});
+        if (!button) return false;
+        button.click();
+        return button.classList.contains('active');
+      })()`);
+      if (!selected) await sleep(250);
+    }
+    if (!selected) {
+      ws.close();
+      throw new Error(`未选中楼层 ${opt.floor}；请使用包含该楼层的新版首页`);
+    }
+  }
+
   // 预热：让首屏加载与着色器编译的长帧跑完，再开始计数。
   // 这里刻意不调 __perf.reset()：reset 会把 level 拉回 L0，
   // 那样"这次运行到底有没有降档"就测不出来了，而判定表第一行要的正是这个。
@@ -408,6 +436,7 @@ async function main() {
     issue: '#93 (A-10) / 判据见 #19',
     capturedAt: new Date().toISOString(),
     url: opt.url,
+    ...(opt.floor && { floor: opt.floor }),
     // ── 工况：这几项决定读数能不能对上判据 ──
     requestedViewport: { width: opt.width, height: opt.height, dpr: opt.dpr },
     actualViewport: snap.viewport,
