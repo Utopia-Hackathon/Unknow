@@ -1,0 +1,498 @@
+{
+  "generatedAt": "2026-12-03T06:54:08.942Z",
+  "rules": {
+    "hardKey": "unitNo",
+    "minConfidentAnchors": 3,
+    "maxRmsMeters": 1,
+    "maxPairwiseRatioSpread": 0.15,
+    "reflectionAllowedForNavigation": false
+  },
+  "summary": {
+    "floorsWithPlan": 8,
+    "floorsReady": 0,
+    "confidentAnchors": 1,
+    "navigableStores": 0
+  },
+  "floors": {
+    "f1": {
+      "floor": "f1",
+      "status": "insufficient_anchors",
+      "blocker": "可信硬锚点 0/3，不足拟合",
+      "counts": {
+        "blockCount": 119,
+        "namedCount": 0,
+        "pairCount": 0,
+        "confident": 0,
+        "candidate": 0
+      },
+      "confidentPairs": [],
+      "candidatePairs": [],
+      "confidentRatios": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "median": null,
+        "spread": null,
+        "ratios": []
+      },
+      "diagnostic": {
+        "pairs": [],
+        "ratios": {
+          "count": 0,
+          "min": null,
+          "max": null,
+          "median": null,
+          "spread": null,
+          "ratios": []
+        },
+        "fit": {
+          "ok": false,
+          "reason": "need_at_least_3_pairs_for_diagnostic"
+        },
+        "usable": false,
+        "note": "仅用于说明误差量级；名字匹配没有铺位号硬键，禁止用于导览"
+      },
+      "transform": null,
+      "navigable": [],
+      "ambiguousUnitNos": []
+    },
+    "f2": {
+      "floor": "f2",
+      "status": "insufficient_anchors",
+      "blocker": "可信硬锚点 0/3，不足拟合",
+      "counts": {
+        "blockCount": 41,
+        "namedCount": 0,
+        "pairCount": 0,
+        "confident": 0,
+        "candidate": 0
+      },
+      "confidentPairs": [],
+      "candidatePairs": [],
+      "confidentRatios": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "median": null,
+        "spread": null,
+        "ratios": []
+      },
+      "diagnostic": {
+        "pairs": [],
+        "ratios": {
+          "count": 0,
+          "min": null,
+          "max": null,
+          "median": null,
+          "spread": null,
+          "ratios": []
+        },
+        "fit": {
+          "ok": false,
+          "reason": "need_at_least_3_pairs_for_diagnostic"
+        },
+        "usable": false,
+        "note": "仅用于说明误差量级；名字匹配没有铺位号硬键，禁止用于导览"
+      },
+      "transform": null,
+      "navigable": [],
+      "ambiguousUnitNos": []
+    },
+    "f3": {
+      "floor": "f3",
+      "status": "insufficient_anchors",
+      "blocker": "可信硬锚点 0/3，不足拟合",
+      "counts": {
+        "blockCount": 63,
+        "namedCount": 0,
+        "pairCount": 0,
+        "confident": 0,
+        "candidate": 0
+      },
+      "confidentPairs": [],
+      "candidatePairs": [],
+      "confidentRatios": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "median": null,
+        "spread": null,
+        "ratios": []
+      },
+      "diagnostic": {
+        "pairs": [],
+        "ratios": {
+          "count": 0,
+          "min": null,
+          "max": null,
+          "median": null,
+          "spread": null,
+          "ratios": []
+        },
+        "fit": {
+          "ok": false,
+          "reason": "need_at_least_3_pairs_for_diagnostic"
+        },
+        "usable": false,
+        "note": "仅用于说明误差量级；名字匹配没有铺位号硬键，禁止用于导览"
+      },
+      "transform": null,
+      "navigable": [],
+      "ambiguousUnitNos": []
+    },
+    "f4": {
+      "floor": "f4",
+      "status": "insufficient_anchors",
+      "blocker": "可信硬锚点 0/3，不足拟合",
+      "counts": {
+        "blockCount": 68,
+        "namedCount": 0,
+        "pairCount": 0,
+        "confident": 0,
+        "candidate": 0
+      },
+      "confidentPairs": [],
+      "candidatePairs": [],
+      "confidentRatios": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "median": null,
+        "spread": null,
+        "ratios": []
+      },
+      "diagnostic": {
+        "pairs": [],
+        "ratios": {
+          "count": 0,
+          "min": null,
+          "max": null,
+          "median": null,
+          "spread": null,
+          "ratios": []
+        },
+        "fit": {
+          "ok": false,
+          "reason": "need_at_least_3_pairs_for_diagnostic"
+        },
+        "usable": false,
+        "note": "仅用于说明误差量级；名字匹配没有铺位号硬键，禁止用于导览"
+      },
+      "transform": null,
+      "navigable": [],
+      "ambiguousUnitNos": []
+    },
+    "f5": {
+      "floor": "f5",
+      "status": "insufficient_anchors",
+      "blocker": "可信硬锚点 0/3，不足拟合",
+      "counts": {
+        "blockCount": 50,
+        "namedCount": 0,
+        "pairCount": 0,
+        "confident": 0,
+        "candidate": 0
+      },
+      "confidentPairs": [],
+      "candidatePairs": [],
+      "confidentRatios": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "median": null,
+        "spread": null,
+        "ratios": []
+      },
+      "diagnostic": {
+        "pairs": [],
+        "ratios": {
+          "count": 0,
+          "min": null,
+          "max": null,
+          "median": null,
+          "spread": null,
+          "ratios": []
+        },
+        "fit": {
+          "ok": false,
+          "reason": "need_at_least_3_pairs_for_diagnostic"
+        },
+        "usable": false,
+        "note": "仅用于说明误差量级；名字匹配没有铺位号硬键，禁止用于导览"
+      },
+      "transform": null,
+      "navigable": [],
+      "ambiguousUnitNos": []
+    },
+    "f6": {
+      "floor": "f6",
+      "status": "insufficient_anchors",
+      "blocker": "可信硬锚点 0/3，不足拟合",
+      "counts": {
+        "blockCount": 59,
+        "namedCount": 0,
+        "pairCount": 0,
+        "confident": 0,
+        "candidate": 0
+      },
+      "confidentPairs": [],
+      "candidatePairs": [],
+      "confidentRatios": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "median": null,
+        "spread": null,
+        "ratios": []
+      },
+      "diagnostic": {
+        "pairs": [],
+        "ratios": {
+          "count": 0,
+          "min": null,
+          "max": null,
+          "median": null,
+          "spread": null,
+          "ratios": []
+        },
+        "fit": {
+          "ok": false,
+          "reason": "need_at_least_3_pairs_for_diagnostic"
+        },
+        "usable": false,
+        "note": "仅用于说明误差量级；名字匹配没有铺位号硬键，禁止用于导览"
+      },
+      "transform": null,
+      "navigable": [],
+      "ambiguousUnitNos": []
+    },
+    "f7": {
+      "floor": "f7",
+      "status": "insufficient_anchors",
+      "blocker": "可信硬锚点 0/3，不足拟合",
+      "counts": {
+        "blockCount": 30,
+        "namedCount": 0,
+        "pairCount": 0,
+        "confident": 0,
+        "candidate": 0
+      },
+      "confidentPairs": [],
+      "candidatePairs": [],
+      "confidentRatios": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "median": null,
+        "spread": null,
+        "ratios": []
+      },
+      "diagnostic": {
+        "pairs": [],
+        "ratios": {
+          "count": 0,
+          "min": null,
+          "max": null,
+          "median": null,
+          "spread": null,
+          "ratios": []
+        },
+        "fit": {
+          "ok": false,
+          "reason": "need_at_least_3_pairs_for_diagnostic"
+        },
+        "usable": false,
+        "note": "仅用于说明误差量级；名字匹配没有铺位号硬键，禁止用于导览"
+      },
+      "transform": null,
+      "navigable": [],
+      "ambiguousUnitNos": []
+    },
+    "f8": {
+      "floor": "f8",
+      "status": "insufficient_anchors",
+      "blocker": "可信硬锚点 1/3，不足拟合",
+      "counts": {
+        "blockCount": 57,
+        "namedCount": 22,
+        "pairCount": 3,
+        "confident": 1,
+        "candidate": 1
+      },
+      "confidentPairs": [
+        {
+          "storeId": "s02",
+          "blockId": "b011",
+          "unitNo": "L809A",
+          "confidence": "confident",
+          "reason": "store.unitNo === names.blocks[].unitNo，且 block 唯一",
+          "storePoint": [
+            15,
+            0
+          ],
+          "blockPoint": [
+            0.887,
+            -4.272
+          ],
+          "nameMatch": true
+        }
+      ],
+      "candidatePairs": [
+        {
+          "storeId": "s05",
+          "blockId": "b010",
+          "unitNo": "L8-S7A",
+          "confidence": "candidate",
+          "reason": "store.unitNo 待补，仅 source/note 提及该铺位号",
+          "storePoint": [
+            17,
+            11.5
+          ],
+          "blockPoint": [
+            -25.37,
+            17.094
+          ],
+          "nameMatch": true
+        }
+      ],
+      "confidentRatios": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "median": null,
+        "spread": null,
+        "ratios": []
+      },
+      "diagnostic": {
+        "pairs": [
+          {
+            "storeId": "s02",
+            "blockId": "b011",
+            "unitNo": "L809A",
+            "confidence": "confident",
+            "reason": "store.unitNo === names.blocks[].unitNo，且 block 唯一",
+            "storePoint": [
+              15,
+              0
+            ],
+            "blockPoint": [
+              0.887,
+              -4.272
+            ],
+            "nameMatch": true
+          },
+          {
+            "storeId": "s05",
+            "blockId": "b010",
+            "unitNo": "L8-S7A",
+            "confidence": "candidate",
+            "reason": "store.unitNo 待补，仅 source/note 提及该铺位号",
+            "storePoint": [
+              17,
+              11.5
+            ],
+            "blockPoint": [
+              -25.37,
+              17.094
+            ],
+            "nameMatch": true
+          },
+          {
+            "storeId": "s03",
+            "blockId": "b004",
+            "unitNo": null,
+            "confidence": "diagnostic",
+            "reason": "名字包含关系（name-only），禁止用于导览",
+            "nameMatch": true,
+            "storePoint": [
+              3,
+              -16.5
+            ],
+            "blockPoint": [
+              5.623,
+              -24.442
+            ]
+          }
+        ],
+        "ratios": {
+          "count": 3,
+          "min": 1.0155,
+          "max": 2.9001,
+          "median": 1.6555,
+          "spread": 1.1384,
+          "ratios": [
+            2.9001,
+            1.0155,
+            1.6555
+          ]
+        },
+        "fit": {
+          "ok": true,
+          "reflect": false,
+          "scale": 1.58574,
+          "rotationDeg": 60.456,
+          "translate": [
+            -17.708,
+            -18.665
+          ],
+          "residuals": [
+            {
+              "storeId": "s02",
+              "blockId": "b011",
+              "predicted": [
+                -5.98,
+                2.028
+              ],
+              "actual": [
+                0.887,
+                -4.272
+              ],
+              "error": 9.319
+            },
+            {
+              "storeId": "s05",
+              "blockId": "b010",
+              "predicted": [
+                -20.281,
+                13.779
+              ],
+              "actual": [
+                -25.37,
+                17.094
+              ],
+              "error": 6.073
+            },
+            {
+              "storeId": "s03",
+              "blockId": "b004",
+              "predicted": [
+                7.4,
+                -27.428
+              ],
+              "actual": [
+                5.623,
+                -24.442
+              ],
+              "error": 3.475
+            }
+          ],
+          "rms": 6.728,
+          "maxResidual": 9.319
+        },
+        "usable": false,
+        "note": "仅用于说明误差量级；名字匹配没有铺位号硬键，禁止用于导览"
+      },
+      "transform": null,
+      "navigable": [],
+      "ambiguousUnitNos": [
+        {
+          "unitNo": "L809B",
+          "blockIds": [
+            "b012",
+            "b032"
+          ]
+        }
+      ]
+    }
+  }
+}

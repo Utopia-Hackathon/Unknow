@@ -43,6 +43,10 @@ jobs:
         run: node scripts/check-stores.mjs
       - name: field-collection-log.json 结构（现场回填前允许 null，回填后必须合法）
         run: node scripts/check-field-log.mjs
+      - name: 新平面 ↔ 点位对应工具单测
+        run: node --test scripts/register-plans.test.mjs
+      - name: 新平面 ↔ 点位对应报告可生成
+        run: node scripts/register-plans.mjs --json > /dev/null
 
   engine:
     name: engine · 决策引擎契约与单测
