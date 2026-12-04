@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>正弘城 · 7F–8F 跨层导航样板</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./lab.css">
+</head>
+<body>
+  <main class="shell">
+    <aside class="sidebar" aria-label="路线控制">
+      <header>
+        <p class="place">正弘城</p>
+        <h1>跨层导航</h1>
+        <p class="scope">梯口与井道位置为样板示意</p>
+      </header>
+      <section class="journey" aria-label="经由楼层">
+        <div><span>7F</span><small>走廊出发</small></div>
+        <span class="track" aria-hidden="true"></span>
+        <div><span>8F</span><small>餐饮区到店</small></div>
+      </section>
+      <form id="route-form">
+        <label for="store">目的地</label>
+        <select id="store">
+          <option value="b011">太二酸菜鱼 · 8F</option>
+          <option value="b003">南京大牌档 · 8F</option>
+        </select>
+        <fieldset>
+          <legend>上楼方式</legend>
+          <div class="modes">
+            <label><input type="radio" name="mode" value="stairs" checked><span>楼梯</span></label>
+            <label><input type="radio" name="mode" value="escalator"><span>扶梯</span></label>
+            <label><input type="radio" name="mode" value="lift"><span>直梯</span></label>
+          </div>
+        </fieldset>
+        <button class="primary" id="follow" type="submit" disabled>开始跟随</button>
+        <button id="manual" type="button" disabled>查看路线，手动走</button>
+      </form>
+      <section class="readout" aria-live="polite">
+        <p id="status">正在准备场景</p>
+        <p class="readout-sub" id="equipment"></p>
+      </section>
+      <div class="bottom">
+        <button id="cancel" type="button" disabled>取消导览</button>
+        <button id="reset" type="button" disabled>回到 7F 起点</button>
+      </div>
+    </aside>
+    <section class="stage" id="stage" aria-label="3D 场景">
+      <canvas id="view" tabindex="0" aria-label="正弘城 7F–8F 三维样板"></canvas>
+      <div class="stage-top">
+        <div class="floor-marker"><strong id="floor">7F</strong><span id="surface">走廊</span></div>
+        <button id="camera" type="button" disabled>切到第一人称</button>
+      </div>
+      <p class="controls" id="controls">拖动旋转剖视 · 滚轮缩放</p>
+    </section>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
