@@ -11,8 +11,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { buildScene } from './scene.js';
 import {
-  buildPlanFloors, setPlanLayout, isWalkable, startPointOf, planToWorld,
-  FLOOR_H, EYE_H, floorBaseY,
+  buildPlanFloors, setPlanLayout, startPointOf, planToWorld,
+  FLOOR_H, SLAB_T, EYE_H, floorBaseY,
 } from './planScene.js';
 // 看板与搜索（数据联动 / 决策闭环）：页面换成新建模后这两个入口一度只剩 /legacy.html，
 // 主场景反而看不到经营指标——这两块与几何无关，直接复用旧模块（#118 第 3 项已接真引擎）。
@@ -25,6 +25,9 @@ import { createEngineAdapter } from './engineAdapter.js';
 import { createWorld } from './engine/index.js';
 import { demoConfig } from './demoScenario.js';
 import { createPlanGuide } from './planGuide.js';
+import { canWalkSegment } from './planWalking.js';
+import { matchStoreToBlock, planShopBlocks } from './planNavigation.js';
+import navigation from '../data/plans/NAVIGATION.json';
 
 const canvas = document.getElementById('scene');
 const ui = {
@@ -37,6 +40,9 @@ const ui = {
   results: document.getElementById('results'),
   dashBtn: document.getElementById('dash-btn'),
   entranceBtn: document.getElementById('entrance-btn'),
+  walkPreviewBtn: document.getElementById('walk-preview-btn'),
+  manualRouteBtn: document.getElementById('manual-route-btn'),
+  previewRouteBtn: document.getElementById('preview-route-btn'),
   cutBtn: document.getElementById('cut-btn'),
 };
 
@@ -67,6 +73,8 @@ let model = null;
 let viewMode = 'orbit';   // 'orbit' | 'firstPerson'
 let currentFloor = 'all';
 let stores = [];
+let searchableStores = [];
+let selectedStore = null;
 let loadSource = 'mock';
 let dashboard = null;
 let guide = null;
@@ -193,19 +201,19 @@ function applyShellCut() {
   }
 }
 
-function setFloor(floorId, { fromButton = true } = {}) {
+function setFloor(floorId, { fromButton = true, preservePose = false } = {}) {
   currentFloor = floorId;
   guide?.setVisibleFloor?.(floorId);
   applyLayout();
   highlightFloorButton(floorId);
-  if (viewMode === 'firstPerson' && floorId !== 'all') {
+  if (viewMode === 'firstPerson' && floorId !== 'all' && !preservePose) {
     placeFirstPerson(floorId);
   } else if (fromButton) {
     if (floorId === 'all') frameAll();
     else frameFloor(floorId);
   }
   const name = floorId === 'all' ? '全部楼层' : floorId.toUpperCase();
-  setMessage(`已切到 <strong>${name}</strong>${viewMode === 'firstPerson' ? '（第一人称，WASD 走动）' : ''}`);
+  if (fromButton) setMessage(`已切到 <strong>${name}</strong>${viewMode === 'firstPerson' ? '（第一人称，WASD 走动）' : ''}`);
 }
 
 function highlightFloorButton(floorId) {
@@ -224,7 +232,11 @@ function renderFloorBar() {
     btn.type = 'button';
     btn.textContent = o.name;
     btn.dataset.floor = o.id;
-    btn.addEventListener('click', () => setFloor(o.id));
+    btn.addEventListener('click', () => {
+      if (guide?.isAnimating()) { stopGuide(); return; }
+      guide?.cancel();
+      setFloor(o.id);
+    });
     ui.floorBar.appendChild(btn);
   }
   highlightFloorButton(currentFloor);
@@ -235,11 +247,11 @@ function placeFirstPerson(floorId) {
   const f = model.floors.find((it) => it.id === floorId);
   if (!f) return;
   const [x, z] = startPointOf(model, floorId);
-  camera.position.set(x, f.y + EYE_H, z);
-  camera.lookAt(x, f.y + EYE_H, z - 6);
+  camera.position.set(x, f.y + SLAB_T + EYE_H, z);
+  camera.lookAt(x, f.y + SLAB_T + EYE_H, z - 6);
 }
 
-function setViewMode(mode) {
+function setViewMode(mode, { preservePose = false } = {}) {
   viewMode = mode;
   if (mode === 'firstPerson') {
     orbit.enabled = false;
@@ -248,7 +260,7 @@ function setViewMode(mode) {
       highlightFloorButton(currentFloor);
     }
     applyLayout();
-    placeFirstPerson(currentFloor);
+    if (!preservePose) placeFirstPerson(currentFloor);
     ui.viewBtn.textContent = '切换到总览';
     setMessage('第一人称：<strong>点击画面</strong>锁定鼠标，WASD 走动，Esc 退出');
   } else {
@@ -283,7 +295,7 @@ function updateFirstPerson(dt) {
 
   const nx = camera.position.x + move.x;
   const nz = camera.position.z + move.z;
-  const ok = (x, z) => isWalkable(model, currentFloor, x, z, 0.4);
+  const ok = (x, z) => canWalkSegment(model, currentFloor, camera.position, { x, z });
   if (ok(nx, nz)) {
     camera.position.x = nx;
     camera.position.z = nz;
@@ -292,7 +304,7 @@ function updateFirstPerson(dt) {
     if (ok(camera.position.x, nz)) camera.position.z = nz;
   }
   const f = model.floors.find((it) => it.id === currentFloor);
-  if (f) camera.position.y = f.y + EYE_H;
+  if (f) camera.position.y = f.y + SLAB_T + EYE_H;
 }
 
 // ── 搜索（点位数据来自 data/stores.json，与几何解耦）──────────
@@ -306,6 +318,9 @@ const VERIFIED_LABEL = {
 };
 
 function pickStore(s) {
+  selectedStore = s;
+  if (guide?.isAnimating()) { stopGuide(); return; }
+  guide?.cancel();
   const known = model.floors.some((f) => f.id === s.floor);
   const floorName = model.floors.find((f) => f.id === s.floor)?.id?.toUpperCase() || s.floor;
   // #147 路 B：先尝试在新平面上落门口并跳过去；落不了如实标「数据待补」，不硬搬 stores 示意坐标。
@@ -314,7 +329,7 @@ function pickStore(s) {
     if (r.ok) {
       setMessage(
         `<strong>${s.name}</strong><br/>${floorName} · ${s.category || ''}<br/>`
-        + `<span class="dim">新平面导览：已跳到门口 · 门口点来自 plan.json corridors${r.target?.snapped
+        + `<span class="dim">店门预览 · 模型门口点来自平面数据${r.target?.snapped
           ? `（吸附 ${r.target.snapped.toFixed(2)}m）` : ''}</span>`
       );
       return;
@@ -365,20 +380,51 @@ function showResult(result) {
 
 function doSearch() {
   const q = ui.searchInput?.value || '';
-  showResult(searchStores(q, stores, CATALOG_NO_COORDS, model.floors));
+  showResult(searchStores(q, searchableStores, CATALOG_NO_COORDS, model.floors));
+}
+
+function stopGuide() {
+  const status = guide?.cancel();
+  setMessage(status === 'landing' ? '正在乘梯，到站后交还控制' : '已取消导览，可自由查看');
+}
+
+function startPhysicalRoute(manual = false) {
+  if (guide?.isAnimating()) { stopGuide(); return; }
+  const result = guide?.fromEntrance(selectedStore, { manual });
+  if (!result?.ok) {
+    setMessage(`<strong>路线待核</strong><br/><span class="dim">${result?.reason || '导览未就绪'}</span>`);
+    return;
+  }
+  setMessage(manual ? '沿路线步行，靠近下一处梯口后按 E' : '开始从 1F 入口导览');
+  if (!manual) ui.entranceBtn.textContent = '停止导览';
 }
 
 function bindUI() {
-  ui.viewBtn?.addEventListener('click', () => setViewMode(viewMode === 'orbit' ? 'firstPerson' : 'orbit'));
-  ui.entranceBtn?.addEventListener('click', () => {
-    if (guide?.isAnimating()) { guide.cancel(); return; }
-    const r = guide?.fromEntrance();
+  ui.viewBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) { stopGuide(); return; }
+    guide?.cancel();
+    setViewMode(viewMode === 'orbit' ? 'firstPerson' : 'orbit');
+  });
+  ui.entranceBtn?.addEventListener('click', () => startPhysicalRoute());
+  ui.manualRouteBtn?.addEventListener('click', () => startPhysicalRoute(true));
+  ui.walkPreviewBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) { stopGuide(); return; }
+    if (!selectedStore) { setMessage('请先搜索并选择目标店铺'); return; }
+    guide.cancel();
+    const from = viewMode === 'firstPerson' && currentFloor === selectedStore.floor ?
+      { x: camera.position.x, z: camera.position.z } : null;
+    const result = guide.previewWalkToStore(selectedStore, from);
+    setMessage(result.ok ? '同层试走：沿模型可走面前往门口候选点' : `<strong>路线待核</strong>：${result.reason}`);
+  });
+  ui.previewRouteBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) { stopGuide(); return; }
+    guide?.cancel();
+    const r = guide?.previewFromCorridor();
     if (r?.ok) {
-      setMessage(`<strong>入口导览</strong>：从 1F 主走廊南缘连续上行，全程不切层不传送<br/>`
+      setMessage(`<strong>楼层巡览（示意）</strong>：从 1F 主走廊南缘浏览楼层布局<br/>`
         + `<span class="dim">${r.startNote || ''}；Esc 或点击画面可取消</span>`);
-      if (ui.entranceBtn) ui.entranceBtn.textContent = '停止导览';
     } else {
-      setMessage(`<strong>入口导览暂不可用</strong><br/><span class="dim">${r?.reason || '导览未就绪'}；未编造入口坐标</span>`);
+      setMessage(`<strong>楼层巡览暂不可用</strong><br/><span class="dim">${r?.reason || '导览未就绪'}</span>`);
     }
   });
   ui.cutBtn?.addEventListener('click', () => {
@@ -392,24 +438,32 @@ function bindUI() {
   ui.dashBtn?.addEventListener('click', () => dashboard?.open());
   canvas.addEventListener('click', () => {
     // 导览进行中：点画面 = 中断导览、交还控制（不然用户想自己看却被镜头拽着走）
-    if (guide?.isAnimating()) { guide.cancel(); setMessage('已取消导览，可自由拖拽查看'); return; }
+    if (guide?.isAnimating()) { stopGuide(); return; }
     if (viewMode === 'firstPerson' && !pointer.isLocked) pointer.lock();
   });
   pointer.addEventListener('unlock', () => {
-    if (viewMode === 'firstPerson') setViewMode('orbit');
+    if (viewMode === 'firstPerson' && !guide?.isAnimating()) {
+      guide?.cancel();
+      setViewMode('orbit');
+    }
   });
   window.addEventListener('keydown', (e) => {
+    if (e.target?.matches?.('input, textarea, select')) return;
+    if (e.code === 'KeyE' && viewMode === 'firstPerson' && !e.repeat) {
+      guide?.boardNearby(currentFloor, { x: camera.position.x, z: camera.position.z });
+    }
     keys.add(e.code);
     if (e.key === 'Escape') {
       // Esc 先取消导览，再退出第一人称；导览优先（它接管相机时 WASD 已停）
-      if (guide?.isAnimating()) { guide.cancel(); setMessage('已取消导览，可自由拖拽查看'); }
-      else if (viewMode === 'firstPerson') setViewMode('orbit');
+      if (guide?.isAnimating()) stopGuide();
+      else if (viewMode === 'firstPerson') { guide?.cancel(); setViewMode('orbit'); }
     }
     // 数字键 1..8 直接切层，0 = 全部
     if (/^Digit[0-8]$/.test(e.code)) {
+      if (guide?.isAnimating()) { stopGuide(); return; }
       const n = Number(e.code.slice(5));
       const id = n === 0 ? 'all' : `f${n}`;
-      if (id === 'all' || model.floors.some((f) => f.id === id)) setFloor(id);
+      if (id === 'all' || model.floors.some((f) => f.id === id)) { guide?.cancel(); setFloor(id); }
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -429,6 +483,20 @@ async function init() {
   const loaded = await loadStores();
   stores = loaded.stores;
   loadSource = loaded.source;
+  searchableStores = [...stores];
+  for (const { floor, plan } of plans) {
+    const names = namesByFloor[floor]?.blocks;
+    const covered = new Set(stores.filter((store) => store.floor === floor).flatMap((store) => {
+      const hit = matchStoreToBlock(store, names, plan);
+      return hit?.ties ?? [];
+    }));
+    const added = new Set();
+    for (const [blockId, block] of planShopBlocks(plan, names)) {
+      if (covered.has(blockId) || added.has(block.name)) continue;
+      searchableStores.push({ id: `${floor}:${blockId}`, name: block.name, floor });
+      added.add(block.name);
+    }
+  }
 
   currentFloor = 'all';
   applyLayout();
@@ -436,10 +504,11 @@ async function init() {
 
   // 新页导览（#147 路 B）：只在 plan 坐标系里落点，不混 stores 示意坐标。
   guide = createPlanGuide({
-    scene, camera, controls: orbit, model, plans, align, namesByFloor,
-    onFloorChange: (id) => setFloor(id, { fromButton: false }),
+    camera, controls: orbit, model, plans, align, namesByFloor, navigation,
+    onFloorChange: (id, preservePose) => setFloor(id, { fromButton: false, preservePose }),
     onStep: () => {},
     onMessage: (html) => setMessage(html),
+    onManualStart: () => setViewMode('firstPerson', { preservePose: true }),
     // 导览期间临时收起外壳（否则相机在楼内只看到灰墙内表面）；
     // 结束后按当前层与用户自己的剖切开关恢复。
     onShellCut: (hide) => {
@@ -479,10 +548,10 @@ async function init() {
     const dt = Math.min(clock.getDelta(), 0.05);
     perf.frame(ts);
     const animating = guide?.update(dt) || false;
-    if (wasAnimating && !animating && ui.entranceBtn) ui.entranceBtn.textContent = '从入口出发';
+    if (wasAnimating && !animating && ui.entranceBtn) ui.entranceBtn.textContent = '从 1F 出发';
     wasAnimating = animating;
     if (!animating) updateFirstPerson(dt); // 导览接管相机时不跑 WASD，避免打架
-    if (viewMode === 'orbit') orbit.update();
+    if (viewMode === 'orbit' && !animating) orbit.update();
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
   }

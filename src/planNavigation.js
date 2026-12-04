@@ -14,6 +14,7 @@
 // 数据待补一律返回 ok:false / null，绝不硬落坐标。
 
 import { isWalkable, floorBaseY } from './planScene.js';
+import { findWalkRoute } from './planWalking.js';
 
 /** 门口点 plan(x,y) → 世界(x,z)。dz 取减号，与 buildPlanFloors 里 shop.position 的 -dz 一致。 */
 export function doorToWorld(door, align = {}) {
@@ -44,21 +45,25 @@ export function snapToWalkable(model, floorId, x, z, {
   return { x, z, distance: null, ok: false };
 }
 
-/**
- * 店名 ↔ 命名块匹配（f8 已命名店才可用；f1–f7 names.json 0 命名，返回 null）。
- * 精确 > 店名包含块名 > 块名包含店名；多块同分标 ambiguous=true，调用方按「数据待补」处理。
- * 只匹配 shop/core，不把 corridor/void 当店。
- */
-export function matchStoreToBlock(store, names) {
+export function planShopBlocks(plan, names = {}) {
+  return Object.entries(names || {}).filter(([id, meta]) => meta?.name?.trim() && (
+    meta.kind === 'shop' ||
+    (meta.kind === 'unknown' && plan?.blocks?.some((block) => block.id === id && block.kind === 'unit'))
+  ));
+}
+
+/** 优先匹配铺位号和精确店名。多个地块同分时保留歧义。 */
+export function matchStoreToBlock(store, names, plan) {
   const sname = String(store?.name || '').trim();
   if (!sname) return null;
+  const unitNo = String(store?.unitNo || '').trim().toUpperCase();
   const hits = [];
-  for (const [id, meta] of Object.entries(names || {})) {
-    if (meta?.kind && meta.kind !== 'shop' && meta.kind !== 'core') continue;
+  for (const [id, meta] of planShopBlocks(plan, names)) {
     const n = String(meta?.name || '').trim();
     if (!n) continue;
     let score = 0;
-    if (sname === n) score = 3;
+    if (unitNo && String(meta.unitNo || '').trim().toUpperCase() === unitNo) score = 4;
+    else if (sname === n) score = 3;
     else if (n.length >= 2 && sname.includes(n)) score = 2;
     else if (sname.length >= 2 && n.includes(sname)) score = 1;
     if (score) hits.push({ id, name: n, score, unitNo: meta.unitNo || null });
@@ -152,17 +157,9 @@ export function filterRouteNodes(model, floorId, points, opts = {}) {
   return out;
 }
 
-/**
- * 同层路径：门口 → 走廊锚点 → 门口，折线节点过 isWalkable（第 3 条）。
- * 中间点取目标门口的「同 x 或同 z」拐角，吸附后保留；过不了就退化为直线两点。
- */
+/** 同层路径逐段检查楼板、洞口和店铺的净距。 */
 export function buildSameFloorRoute(model, floorId, from, to) {
-  const pts = [{ ...from, floor: floorId }];
-  const corner = { x: to.x, z: from.z };
-  const nodes = filterRouteNodes(model, floorId, [corner]);
-  if (nodes.length) pts.push({ ...nodes[0], floor: floorId });
-  pts.push({ ...to, floor: floorId });
-  return pts;
+  return findWalkRoute(model, floorId, from, to);
 }
 
 /**
