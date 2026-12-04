@@ -24,6 +24,7 @@ import { createPerfMonitor, pixelRatioFor } from './perf.js';
 import { createEngineAdapter } from './engineAdapter.js';
 import { createWorld } from './engine/index.js';
 import { demoConfig } from './demoScenario.js';
+import { createPlanGuide } from './planGuide.js';
 
 const canvas = document.getElementById('scene');
 const ui = {
@@ -35,6 +36,8 @@ const ui = {
   searchBtn: document.getElementById('search-btn'),
   results: document.getElementById('results'),
   dashBtn: document.getElementById('dash-btn'),
+  entranceBtn: document.getElementById('entrance-btn'),
+  cutBtn: document.getElementById('cut-btn'),
 };
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -66,6 +69,9 @@ let currentFloor = 'all';
 let stores = [];
 let loadSource = 'mock';
 let dashboard = null;
+let guide = null;
+let namesByFloor = {};
+let shellCut = false;     // 剖切开关：true 时收起外壳，露出室内
 const keys = new Set();
 
 // 帧率监控（Issue #19 / E-03）：答辩画面不显示调试 HUD，?debug=1 才开；
@@ -96,6 +102,32 @@ function setMessage(html) {
   if (ui.panel) ui.panel.innerHTML = html;
 }
 
+// 导览路径可视化：细线 + 节点球，挂在 scene 上，动画结束即清理。
+let guideOverlay = null;
+function clearGuidePath() {
+  if (!guideOverlay) return;
+  scene.remove(guideOverlay);
+  guideOverlay.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+  guideOverlay = null;
+}
+function drawGuidePath(points) {
+  clearGuidePath();
+  if (!points || points.length < 2) return;
+  guideOverlay = new THREE.Group();
+  guideOverlay.userData.kind = 'plan-guide-overlay';
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.9 });
+  const nodeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const nodeGeo = new THREE.SphereGeometry(0.22, 10, 8);
+  const verts = points.map((p) => new THREE.Vector3(p.x, (p.y ?? 0) + 0.12, p.z));
+  guideOverlay.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(verts), lineMat));
+  for (const p of points) {
+    const node = new THREE.Mesh(nodeGeo, nodeMat);
+    node.position.set(p.x, (p.y ?? 0) + 0.12, p.z);
+    guideOverlay.add(node);
+  }
+  scene.add(guideOverlay);
+}
+
 async function loadPlans() {
   const plans = [];
   for (let i = 1; i <= 8; i++) {
@@ -104,6 +136,11 @@ async function loadPlans() {
       const res = await fetch(`./data/plans/${floor}/plan.json`, { cache: 'no-store' });
       if (!res.ok) continue;
       plans.push({ floor, plan: await res.json() });
+      // 命名表（#147 路 B）：用于「点店跳门口」的店名↔block 匹配；没有就当 0 命名，不硬配。
+      try {
+        const nr = await fetch(`./data/plans/${floor}/names.json`, { cache: 'no-store' });
+        if (nr.ok) namesByFloor[floor] = await nr.json();
+      } catch { /* 该层无命名表 */ }
     } catch { /* 该层未出图 */ }
   }
   let align = null;
@@ -143,10 +180,22 @@ function applyLayout() {
   } else {
     setPlanLayout(model, currentFloor, { firstPerson: viewMode === 'firstPerson' });
   }
+  // 剖切：单层视图默认把外壳裁掉，露出室内；「剖切」按钮再切一次状态。
+  applyShellCut();
+}
+
+function applyShellCut() {
+  if (!model) return;
+  if (shellCut && currentFloor !== 'all') {
+    model.setShellCut(currentFloor === 'f1' ? 0.01 : (model.floors.find((f) => f.id === currentFloor)?.y ?? 0));
+  } else {
+    model.setShellCut(null);
+  }
 }
 
 function setFloor(floorId, { fromButton = true } = {}) {
   currentFloor = floorId;
+  guide?.setVisibleFloor?.(floorId);
   applyLayout();
   highlightFloorButton(floorId);
   if (viewMode === 'firstPerson' && floorId !== 'all') {
@@ -258,8 +307,26 @@ const VERIFIED_LABEL = {
 
 function pickStore(s) {
   const known = model.floors.some((f) => f.id === s.floor);
-  if (known) setFloor(s.floor);
   const floorName = model.floors.find((f) => f.id === s.floor)?.id?.toUpperCase() || s.floor;
+  // #147 路 B：先尝试在新平面上落门口并跳过去；落不了如实标「数据待补」，不硬搬 stores 示意坐标。
+  if (guide) {
+    const r = guide.flyToStore(s);
+    if (r.ok) {
+      setMessage(
+        `<strong>${s.name}</strong><br/>${floorName} · ${s.category || ''}<br/>`
+        + `<span class="dim">新平面导览：已跳到门口 · 门口点来自 plan.json corridors${r.target?.snapped
+          ? `（吸附 ${r.target.snapped.toFixed(2)}m）` : ''}</span>`
+      );
+      return;
+    }
+    if (known) setFloor(s.floor);
+    setMessage(
+      `<strong>${s.name}</strong><br/>${floorName} · ${s.category || ''}<br/>`
+      + `<span class="dim">数据待补：${r.reason}。未使用示意坐标硬落，暂只切层看门店卡</span>`
+    );
+    return;
+  }
+  if (known) setFloor(s.floor);
   setMessage(
     `<strong>${s.name}</strong><br/>${floorName} · ${s.category || ''}<br/>`
     + `<span class="dim">来源 ${s.source} · ${VERIFIED_LABEL[s.verified] || s.verified || '—'}`
@@ -303,6 +370,23 @@ function doSearch() {
 
 function bindUI() {
   ui.viewBtn?.addEventListener('click', () => setViewMode(viewMode === 'orbit' ? 'firstPerson' : 'orbit'));
+  ui.entranceBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) { guide.cancel(); return; }
+    const r = guide?.fromEntrance();
+    if (r?.ok) {
+      setMessage(`<strong>入口导览</strong>：从 1F 主走廊南缘连续上行，全程不切层不传送<br/>`
+        + `<span class="dim">${r.startNote || ''}</span>`);
+      if (ui.entranceBtn) ui.entranceBtn.textContent = '停止导览';
+    } else {
+      setMessage(`<strong>入口导览暂不可用</strong><br/><span class="dim">${r?.reason || '导览未就绪'}；未编造入口坐标</span>`);
+    }
+  });
+  ui.cutBtn?.addEventListener('click', () => {
+    shellCut = !shellCut;
+    applyShellCut();
+    if (ui.cutBtn) ui.cutBtn.textContent = shellCut ? '关闭剖切' : '剖切外壳';
+    setMessage(shellCut ? '剖切：收起外壳，露出当前层室内' : '外壳恢复');
+  });
   ui.searchBtn?.addEventListener('click', doSearch);
   ui.searchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
   ui.dashBtn?.addEventListener('click', () => dashboard?.open());
@@ -345,6 +429,22 @@ async function init() {
   currentFloor = 'all';
   applyLayout();
   renderFloorBar();
+
+  // 新页导览（#147 路 B）：只在 plan 坐标系里落点，不混 stores 示意坐标。
+  guide = createPlanGuide({
+    scene, camera, controls: orbit, model, plans, align, namesByFloor,
+    onFloorChange: (id) => setFloor(id, { fromButton: false }),
+    onStep: () => {},
+    onMessage: (html) => setMessage(html),
+    // 导览期间临时收起外壳（否则相机在楼内只看到灰墙内表面）；
+    // 结束后按当前层与用户自己的剖切开关恢复。
+    onShellCut: (hide) => {
+      if (!model) return;
+      if (hide) model.setShellCut(0.01);
+      else applyShellCut();
+    },
+  });
+  guide.setPathFactory(drawGuidePath, clearGuidePath);
   bindUI();
   frameAll();
   if (ui.badge) {
@@ -370,10 +470,14 @@ async function init() {
   if (params.get('dash') === '1') dashboard.open();
 
   const clock = new THREE.Clock();
+  let wasAnimating = false;
   function animate(ts) {
     const dt = Math.min(clock.getDelta(), 0.05);
     perf.frame(ts);
-    updateFirstPerson(dt);
+    const animating = guide?.update(dt) || false;
+    if (wasAnimating && !animating && ui.entranceBtn) ui.entranceBtn.textContent = '从入口出发';
+    wasAnimating = animating;
+    if (!animating) updateFirstPerson(dt); // 导览接管相机时不跑 WASD，避免打架
     if (viewMode === 'orbit') orbit.update();
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
@@ -381,7 +485,17 @@ async function init() {
   requestAnimationFrame(animate);
 
   window.__scene3d = { model, scene, camera, setFloor, setViewMode, planToWorld, floorBaseY };
+  window.__guide = guide;
   window.__perf = perf;
+  // 与旧页 __view 对齐的只读探针接口（新页导览取证用）：不暴露写操作。
+  window.__view = {
+    getFloor: () => currentFloor,
+    getPose: () => ({
+      p: [camera.position.x, camera.position.y, camera.position.z],
+      t: [orbit.target.x, orbit.target.y, orbit.target.z],
+    }),
+    getAnimating: () => !!guide?.isAnimating?.(),
+  };
 }
 
 init();

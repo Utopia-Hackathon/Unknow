@@ -39,6 +39,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+      - name: 安装依赖（导览单测要用 three 造真实楼层模型）
+        run: npm ci
       - name: stores.json 结构
         run: node scripts/check-stores.mjs
       - name: field-collection-log.json 结构（现场回填前允许 null，回填后必须合法）
@@ -47,6 +50,8 @@ jobs:
         run: node --test scripts/register-plans.test.mjs
       - name: 新平面 ↔ 点位对应报告可生成
         run: node scripts/register-plans.mjs --json > /dev/null
+      - name: 新页导览几何单测（#147 路 B）
+        run: node --test src/planNavigation.test.mjs
 
   engine:
     name: engine · 决策引擎契约与单测
