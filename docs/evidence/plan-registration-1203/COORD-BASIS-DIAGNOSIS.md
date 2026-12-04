@@ -26,3 +26,10 @@
 3. 在此之前，#147 第 2 步（导览接入）应保持关闭/阻塞——并发落地的 `planGuide.js`/`planNavigation.js` 可保留为骨架，但不得接"假落位"数据对外演示。
 
 我只做了只读核查 + 本地沙盘（远程三份数据与 main head 均未改动），达标判定与关单权归 owner。核查脚本与读数可复现：`node scripts/register-plans.mjs`（tarball main `5318b648`）。
+
+
+---
+
+## 12-04 补充边界（重要，避免误读）
+
+本诊断只针对**路 A（register-plans 达标路线）**。#147 实际采用的是**路 B「plan 坐标自足」**（#158，12-04 04:00 合入）：只用 plan.json + CALIBRATION.json，明确不读 stores.json 示意坐标、不凑锚点，42 门口点吸附后 41/42 可站、单测 9/9、探针 PASS。register-plans 已按 A 口径主动降级为「stores 未来实测后可选对齐」。**因此本诊断不构成 #147 关单异议**——路 B 证据充分、关单成立。本文档的价值是解释「为什么路 A 走不通」及「未来若要接 stores 真实坐标必须先统一基准」。
