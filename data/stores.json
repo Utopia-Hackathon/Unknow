@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updatedAt": "2026-11-27",
+  "updatedAt": "2026-12-04",
   "coordinateSystem": "米；原点=楼板中心，x 向东为正，z 向南为正；原点为楼层外轮廓的几何中心，中庭椭圆中心 (6, -4)、半轴 8.6×6.2；坐标与 entrance 为示意值，待 11-29 现场核实",
   "floors": [
     {
@@ -202,6 +202,61 @@
       "note": "6F 西侧整片，非餐饮；无门头照，走文字招牌降级；位置示意",
       "unitNo": "待补",
       "coordinateBasis": "6F 西侧整片，无铺位号；坐标为示意值"
+    },
+    {
+      "id": "s11",
+      "name": "果雨吧",
+      "floor": "f8",
+      "category": "餐饮",
+      "x": 5.3,
+      "z": -13.9,
+      "entrance": {
+        "x": 5.3,
+        "z": -11.65
+      },
+      "verified": "unverified",
+      "source": "导览牌 8F 铺位号 + floorLayouts f8 shop 几何",
+      "storefront": "",
+      "note": "场景几何示意值；门口由 pointUnit 门脸法线外退 1m 生成，待现场实测",
+      "unitNo": "L809B",
+      "coordinateBasis": "floorLayouts f8 shop 几何（果雨吧取 plan b032 质心避中庭）+ 导览牌 L809B；场景示意值，待现场实测"
+    },
+    {
+      "id": "s12",
+      "name": "太子浓心",
+      "floor": "f8",
+      "category": "餐饮",
+      "x": -16.0,
+      "z": -9.0,
+      "entrance": {
+        "x": -16.0,
+        "z": -6.75
+      },
+      "verified": "unverified",
+      "source": "导览牌 8F 铺位号 + floorLayouts f8 shop 几何",
+      "storefront": "",
+      "note": "场景几何示意值；门口由 pointUnit 门脸法线外退 1m 生成，待现场实测",
+      "unitNo": "L8-S10",
+      "coordinateBasis": "floorLayouts f8 shop 几何 + 导览牌 L8-S10；场景示意值，待现场实测"
+    },
+    {
+      "id": "s13",
+      "name": "兰湘子",
+      "floor": "f8",
+      "category": "餐饮",
+      "x": -14.0,
+      "z": 6.0,
+      "entrance": {
+        "x": -11.25,
+        "z": 6.0
+      },
+      "verified": "unverified",
+      "source": "导览牌 8F 铺位号 + floorLayouts f8 shop 几何",
+      "storefront": "",
+      "note": "场景几何示意值；门口由 pointUnit 门脸法线外退 1m 生成，待现场实测",
+      "unitNo": "L8-S3",
+      "coordinateBasis": "floorLayouts f8 shop 几何 + 导览牌 L8-S3；场景示意值，待现场实测"
     }
-  ]
+  ],
+  "note": "12-04 新增 s11果雨吧/s12太子浓心/s13兰湘子：导览牌铺位号 + layout 几何，场景示意值待现场核"
 }
