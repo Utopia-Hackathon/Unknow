@@ -38,12 +38,16 @@ test('convexHull: 共线点不产生退化边', () => {
 
 test('planStats + 数据不变量: f1 的地块/空场/清理记录与坐标范围', () => {
   const s = planStats([{ floor: 'f1', plan }]);
-  // 2026-12-02 起自动清理细线（短边<0.8m）与离群碎块（<12㎡ 且 >4m），f1 清理 11 块
-  assert.equal(plan.artifacts.length, 11, '清理记录要留档');
+  // #156（12-03）f1 换成新1（n571）描摹稿：源图干净，artifacts 应为 0。
+  // 旧矢量样例曾有 11 条清理记录（细线/离群碎块），换源后不再有——这正说明 f1 外溢 3m 的问题已消除。
+  assert.equal(plan.artifacts.length, 0, '新 f1（n571）应无清理记录；若非 0 说明源图被回退');
   assert.equal(s.f1.unit, plan.blocks.filter((b) => b.kind === 'unit').length);
   assert.equal(s.f1.void, plan.blocks.filter((b) => b.kind === 'void').length);
-  assert.ok(s.f1.unit >= 70 && s.f1.void >= 40, `f1 块数应在合理区间，实际 ${s.f1.unit}+${s.f1.void}`);
-  assert.equal(s.f1.outside, 1, '画外白区只该有 1 块');
+  // #156 换 n571 后 f1 精确快照：unit 67 / void 5 / outside 2（旧矢量样例是 70+/40+/1）。
+  // 用精确值而非宽泛区间——数据被回退到旧样例也能立刻发现。
+  assert.equal(s.f1.unit, 67, `f1 unit 应为 67（n571 描摹稿），实际 ${s.f1.unit}`);
+  assert.equal(s.f1.void, 5, `f1 void 应为 5，实际 ${s.f1.void}`);
+  assert.equal(s.f1.outside, 2, '新 f1 画外白区应为 2 块');
   // 坐标已居中：应落在 [-W/2, +W/2]（换算没被做过两次、也没丢原点平移）
   const hw = plan.viewBox.w / 2;
   const hh = plan.viewBox.h / 2;
