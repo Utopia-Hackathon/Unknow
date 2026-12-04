@@ -106,8 +106,10 @@ test('A08-margin: 安全边界把中庭洞等效扩大，不改变轮廓判定',
 });
 
 // —— A09/A10：契约点位落位 ——
-test('A09-契约点位: 10 个全部站在所在层楼板上，且不在中庭洞里', () => {
-  assert.equal(POINTS.length, 10);
+// 2026-12-04：12-04 新增 s11/s12/s13（8F 导览牌铺位号）后点位 10 → 13，
+// 快照断言同步；已实测 13 个经 registerPoints 补板后全部 onSlab 且不在中庭洞内。
+test('A09-契约点位: 13 个全部站在所在层楼板上，且不在中庭洞里', () => {
+  assert.equal(POINTS.length, 13);
   for (const s of POINTS) {
     const lay = getLayout(s.floor);
     assert.ok(lay, `${s.id} 的楼层 ${s.floor} 应存在`);
@@ -127,7 +129,7 @@ test('A09-补板: 伸出判读轮廓的契约点位都有显式补板承接，�
     }
     total += patches.length;
   }
-  assert.ok(total >= 1 && total <= POINTS.length, `补板数应在 1..10，实际 ${total}`);
+  assert.ok(total >= 1 && total <= POINTS.length, `补板数应在 1..${POINTS.length}，实际 ${total}`);
 });
 
 test('A09-pointUnit: 几何迁就坐标——单元中心 = stores.json 的 x/z，不被布局改写', () => {
