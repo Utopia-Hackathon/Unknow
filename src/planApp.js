@@ -375,7 +375,7 @@ function bindUI() {
     const r = guide?.fromEntrance();
     if (r?.ok) {
       setMessage(`<strong>入口导览</strong>：从 1F 主走廊南缘连续上行，全程不切层不传送<br/>`
-        + `<span class="dim">${r.startNote || ''}</span>`);
+        + `<span class="dim">${r.startNote || ''}；Esc 或点击画面可取消</span>`);
       if (ui.entranceBtn) ui.entranceBtn.textContent = '停止导览';
     } else {
       setMessage(`<strong>入口导览暂不可用</strong><br/><span class="dim">${r?.reason || '导览未就绪'}；未编造入口坐标</span>`);
@@ -391,6 +391,8 @@ function bindUI() {
   ui.searchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
   ui.dashBtn?.addEventListener('click', () => dashboard?.open());
   canvas.addEventListener('click', () => {
+    // 导览进行中：点画面 = 中断导览、交还控制（不然用户想自己看却被镜头拽着走）
+    if (guide?.isAnimating()) { guide.cancel(); setMessage('已取消导览，可自由拖拽查看'); return; }
     if (viewMode === 'firstPerson' && !pointer.isLocked) pointer.lock();
   });
   pointer.addEventListener('unlock', () => {
@@ -399,7 +401,9 @@ function bindUI() {
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
     if (e.key === 'Escape') {
-      if (viewMode === 'firstPerson') setViewMode('orbit');
+      // Esc 先取消导览，再退出第一人称；导览优先（它接管相机时 WASD 已停）
+      if (guide?.isAnimating()) { guide.cancel(); setMessage('已取消导览，可自由拖拽查看'); }
+      else if (viewMode === 'firstPerson') setViewMode('orbit');
     }
     // 数字键 1..8 直接切层，0 = 全部
     if (/^Digit[0-8]$/.test(e.code)) {
