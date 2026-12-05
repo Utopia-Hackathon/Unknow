@@ -177,7 +177,19 @@ node scripts/check-a13-ride.mjs --port 9444 --out /tmp/a13-ride --json   # 落 3
 
 判据口径（待 A 确认）：A13-4 原文是「不切层不传送」，所以脚本只要求**位姿连续变化 + 最终切到目标层**，不要求途中 `getFloor()` 逐层变化。
 
-`scripts/capture-a13-views.mjs` 是整组 A13 机位截图的取证脚本（四向外观 / 俯视 / 1–5F 不可点 / 入口行程），同样只适用于 `legacy.html`；它的 `manifest.json` 现在逐帧记录 `floor + pose`，不再出现「图都一样却报终点 f8」。
+`scripts/capture-a13-views.mjs` 是整组 A13 机位截图的取证脚本（四向外观 / 俯视 / 1–5F 不可点 / 入口行程）。**两页都支持**（按页面能力自动分流，不靠 URL 猜）：
+
+- 旧演示页 `legacy.html?debug=1`：走 `__view.floorView`（旧楼层视图模块）；
+- 新页 `/?debug=1`：走 `__scene3d.setFloor` + `__view.getFloor`（A13 自 12-03 起在新页取证）。
+
+```sh
+node scripts/capture-a13-views.mjs --port 9444 --out docs/evidence/a13-xxxx            # 打新页
+node scripts/capture-a13-views.mjs --port 9444 --out docs/evidence/a13-xxxx --url legacy # 打旧页
+```
+
+它的 `manifest.json` 逐帧记录 `floor + pose`，不再出现「图都一样却报终点 f8」。
+
+**A13-4 的假绿防护**：这一项的判据是「从主入口连续上行」，不是「楼层变成 f8」。新页若 1F 真实入口坐标未对位（#181），`fromEntrance` 会 `ok:false`、只显示「路线待核」；此时照旧去点搜索结果，`pickStore` 会走 `flyToStore`（点店跳门口），楼层同样变 f8 —— 「跳转」会被误当成「连续上行」。脚本现在先看**相机是否还在低层**（y<12）再决定要不要途中取证，判不成就在 `manifest.checks.a13_4_skip` 里写明原因（含 `clickedEntranceButton` / `cameraY` / `panel`），**不产假绿截图**。
 
 ### 新页导览 A13-4 取证（#147 路 B）
 
