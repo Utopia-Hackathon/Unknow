@@ -6,7 +6,13 @@ import test from 'node:test';
 import { getLayout } from '../../floorPlan.js';
 import { checkStoreGeometry, KNOWN_ENTRANCE_DEFECTS } from './store-geometry-check.mjs';
 
-const storeData = JSON.parse(readFileSync(new URL('../../../data/stores.json', import.meta.url), 'utf8'));
+const rawStoreData = JSON.parse(readFileSync(new URL('../../../data/stores.json', import.meta.url), 'utf8'));
+// #170：stores.json 里新增了「只供搜索、无坐标」的名录条目（x/z=null）。
+// 几何门禁判的是**契约点位**，只取有坐标的那批，别把名录条目算进 PASS/FAIL。
+const storeData = {
+  ...rawStoreData,
+  stores: rawStoreData.stores.filter((s) => Number.isFinite(s.x) && Number.isFinite(s.z)),
+};
 const byId = (id) => storeData.stores.find((s) => s.id === id);
 const pick = (results, code) => results.find((r) => r.code === code);
 

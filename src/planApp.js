@@ -67,6 +67,7 @@ let model = null;
 let viewMode = 'orbit';   // 'orbit' | 'firstPerson'
 let currentFloor = 'all';
 let stores = [];
+let allStores = [];   // 含「只供搜索、无坐标」的名录条目（#170）
 let loadSource = 'mock';
 let dashboard = null;
 let guide = null;
@@ -365,7 +366,7 @@ function showResult(result) {
 
 function doSearch() {
   const q = ui.searchInput?.value || '';
-  showResult(searchStores(q, stores, CATALOG_NO_COORDS, model.floors));
+  showResult(searchStores(q, allStores, CATALOG_NO_COORDS, model.floors));
 }
 
 function bindUI() {
@@ -427,7 +428,9 @@ async function init() {
   // 点位表：看板与搜索共用。缺失时 loadStores 回退占位数据并把 source 带出来，
   // 界面按 source 提示，不把示意值说成实测（A09/A10 口径）。
   const loaded = await loadStores();
-  stores = loaded.stores;
+  allStores = loaded.stores;
+  // 几何/看板只吃有坐标的点位；无坐标的名录条目（coordNote 说明）只给搜索用（#170）
+  stores = allStores.filter((s) => Number.isFinite(s.x) && Number.isFinite(s.z));
   loadSource = loaded.source;
 
   currentFloor = 'all';
