@@ -5,181 +5,182 @@
     "w001": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "core",
+      "note": "豆捞坊（s08）示意坐标反推落此区域，块无门口点，铺位待核——不录店名"
     },
     "w002": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "core",
+      "note": "犇小喜（s09）示意坐标反推落此区域，块无门口点，铺位待核——不录店名"
     },
     "w003": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "w004": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "w005": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "w006": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "w007": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "w008": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "w009": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "w010": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "w011": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "core",
       "note": ""
     },
     "b001": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b002": {
-      "name": null,
+      "name": "麻布食堂",
       "photo": null,
-      "kind": "unknown",
-      "note": ""
+      "kind": "shop",
+      "note": "反推唯一（s07 → b002，有门口点）；导览牌 L708 区域核对一致",
+      "unitNo": "L708"
     },
     "b003": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b004": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b005": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b006": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b007": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b008": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b009": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b010": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b011": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b012": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b013": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b014": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b015": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b016": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b017": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b018": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     },
     "b019": {
       "name": null,
       "photo": null,
-      "kind": "unknown",
+      "kind": "shop",
       "note": ""
     }
   }
