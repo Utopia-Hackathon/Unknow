@@ -202,17 +202,40 @@ export function createPlanGuide({
     onFloorChange?.(transport.entrance.floor, true);
     onManualStart?.();
     if (manual) {
-      manualTrip = planned;
+      manualTrip = {
+        ...planned,
+        currentFloor: planned.actions[0]?.from?.floor || transport.entrance.floor,
+        nextTransferCursor: 0,
+        activeTransferIndex: -1,
+      };
     } else {
       physical = { sequence: planned.sequence, index: 0, elapsed: 0, store, manual: false };
     }
     return planned;
   }
 
+  function manualTransferActions() {
+    if (!manualTrip) return [];
+    return manualTrip.actions.filter((action) => action.kind === 'escalator' || action.kind === 'lift');
+  }
+
+  function nextManualTransfer() {
+    if (!manualTrip) return null;
+    const cursor = Number.isInteger(manualTrip.nextTransferCursor) ? manualTrip.nextTransferCursor : 0;
+    return manualTrip.actions.slice(cursor)
+      .find((action) => action.kind === 'escalator' || action.kind === 'lift') ?? null;
+  }
+
   function nearbyTransfer(floor, position) {
     if (isAnimating()) return null;
     if (manualTrip) {
-      return transport.nearby(floor, position).find((candidate) => manualTrip.actions.includes(candidate)) ?? null;
+      const expected = nextManualTransfer();
+      if (!expected || expected.from.floor !== floor) return null;
+      return transport.nearby(floor, position)
+        .find((candidate) => candidate === expected)
+        ?? transport.nearby(floor, position, { preview: true })
+          .find((candidate) => candidate === expected)
+        ?? null;
     }
     return transport.nearby(floor, position, { preview: true })[0] ?? null;
   }
@@ -227,9 +250,142 @@ export function createPlanGuide({
       drawPath([sequence[0].from, ...sequence.map(({ to }) => to)]);
       physical = { sequence, index: 0, elapsed: 0, preview: '扶梯试乘' };
     } else {
+      const actionIndex = manualTrip.actions.indexOf(transfer);
+      if (actionIndex < 0) return false;
+      manualTrip.activeTransferIndex = actionIndex;
       physical = { sequence, index: 0, elapsed: 0, manual: true };
     }
     return true;
+  }
+
+  /**
+   * 启动「走到梯口 + 按 E」的手动跨层路线。
+   *
+   * 这里只规划路线与下一段允许乘坐的设备，不移动相机。WASD 始终由用户控制；
+   * 每按一次 E 只播放当前下一段扶梯，完成后把楼层交还用户继续走。
+   */
+  function startManualTour(store) {
+    if (physical || animation) return { ok: false, reason: '请先结束当前导览' };
+    if (!store) return { ok: false, reason: '请先搜索并选择目标店铺' };
+    const target = resolveTarget(store);
+    if (!target.ok) return target;
+
+    const f1plan = planByFloor.get('f1');
+    if (!f1plan) return { ok: false, reason: '没有 1F 平面数据' };
+    const anchor = corridorAnchor(model, 'f1', f1plan, align?.f1, { prefer: 'south' });
+    const firstFloor = model.floors.find(({ id }) => id === 'f1');
+    if (!anchor || !firstFloor) return { ok: false, reason: '1F 模型入口没有可走起点' };
+    const origin = { ...anchor, floor: 'f1', y: firstFloor.y + SLAB_T };
+
+    let actions = [];
+    if (target.floor !== 'f1') {
+      const routeProblem = (candidate) => {
+        const transfers = candidate.filter(({ kind }) => kind === 'escalator' || kind === 'lift');
+        if (!transfers.length) return `1F 到 ${target.floor.toUpperCase()} 的扶梯路线未连通`;
+        let expectedFrom = 1;
+        for (const transfer of transfers) {
+          const from = floorOrder(transfer.from.floor);
+          const to = floorOrder(transfer.to.floor);
+          if (from !== expectedFrom || to <= from) {
+            return `跨层路线在 ${transfer.from.floor.toUpperCase()} → ${transfer.to.floor.toUpperCase()} 不连续`;
+          }
+          expectedFrom = to;
+        }
+        if (expectedFrom !== floorOrder(target.floor)) {
+          return `跨层路线只到 ${expectedFrom}F，尚未覆盖目标 ${target.floor.toUpperCase()}`;
+        }
+        return null;
+      };
+
+      // 优先逐层扶梯；当末层落点与当前目标店不连通时，再使用模型里已有的
+      // 4→6 / 6→8 两段跨层扶梯兜底。两条路线都仍需用户逐段走到梯口按 E。
+      actions = transport.previewRoute('f1', {
+        origin,
+        destination: target,
+        adjacentOnly: true,
+      });
+      let problem = routeProblem(actions);
+      if (problem) {
+        actions = transport.previewRoute('f1', { origin, destination: target });
+        problem = routeProblem(actions);
+      }
+      if (problem) return { ok: false, reason: problem };
+    }
+
+    const sequence = rideSequence(actions);
+    const points = sequence.length
+      ? [sequence[0].from, ...sequence.map(({ to }) => to)]
+      : [origin, { x: target.x, y: target.y, z: target.z, floor: target.floor }];
+    if (Math.hypot(points.at(-1).x - target.x, points.at(-1).z - target.z) > 1e-6) {
+      points.push({ x: target.x, y: target.y, z: target.z, floor: target.floor });
+    }
+
+    cancel();
+    manualTrip = {
+      target,
+      actions,
+      origin,
+      currentFloor: 'f1',
+      nextTransferCursor: 0,
+      activeTransferIndex: -1,
+      startNote: anchor.note,
+    };
+    drawPath(points);
+    pose(origin, sequence[0]?.to ?? target);
+    onFloorChange?.('f1', true);
+    onManualStart?.();
+
+    const transfers = manualTransferActions();
+    return {
+      ok: true,
+      startFloor: 'f1',
+      targetFloor: target.floor,
+      steps: transfers.length,
+      origin,
+      target,
+    };
+  }
+
+  function manualTourStatus() {
+    if (!manualTrip) return { active: false };
+    const transfers = manualTransferActions();
+    const cursor = Number.isInteger(manualTrip.nextTransferCursor) ? manualTrip.nextTransferCursor : 0;
+    const next = nextManualTransfer();
+    return {
+      active: true,
+      currentFloor: manualTrip.currentFloor,
+      targetFloor: manualTrip.target.floor,
+      targetName: manualTrip.target.store?.name || null,
+      target: {
+        x: manualTrip.target.x,
+        y: manualTrip.target.y,
+        z: manualTrip.target.z,
+        floor: manualTrip.target.floor,
+      },
+      steps: transfers.length,
+      completedTransfers: manualTrip.actions.slice(0, cursor)
+        .filter((action) => action.kind === 'escalator' || action.kind === 'lift').length,
+      nextFloor: next?.to.floor ?? null,
+      nextFrom: next?.from ?? null,
+      nextId: next?.id ?? null,
+      riding: Boolean(physical?.manual),
+    };
+  }
+
+  function manualRouteTrace() {
+    if (!manualTrip) return [];
+    return manualTrip.actions.map((action) => action.kind === 'walk'
+      ? {
+        kind: 'walk',
+        floor: action.floor,
+        points: action.points.map(({ x, y, z, floor }) => ({ x, y, z, floor })),
+      }
+      : {
+        kind: action.kind,
+        id: action.id,
+        from: { ...action.from },
+        to: { ...action.to },
+      });
   }
 
   function walkToEscalator(floor, position) {
@@ -386,6 +542,14 @@ export function createPlanGuide({
       physical.index += 1;
       physical.elapsed = 0;
       if (part.lands) {
+        if (physical.manual && manualTrip) {
+          const actionIndex = manualTrip.activeTransferIndex;
+          if (Number.isInteger(actionIndex) && actionIndex >= manualTrip.nextTransferCursor) {
+            manualTrip.nextTransferCursor = actionIndex + 1;
+          }
+          manualTrip.activeTransferIndex = -1;
+          manualTrip.currentFloor = to.floor;
+        }
         onFloorChange?.(to.floor, true);
         onShellCut?.(false);
         if (part.device === 'escalator' && (physical.cancelled || physical.index === physical.sequence.length)) {
@@ -484,9 +648,10 @@ export function createPlanGuide({
   function update(dt) {
     if (physical) return updatePhysical(dt);
     if (manualTrip) {
-      const { verifiedDoor, store } = manualTrip.target;
-      if (visibleFloor === verifiedDoor.floor &&
-          Math.hypot(camera.position.x - verifiedDoor.x, camera.position.z - verifiedDoor.z) <= 0.4) {
+      const target = manualTrip.target;
+      const store = target.store;
+      if (target.floor === manualTrip.currentFloor &&
+          Math.hypot(camera.position.x - target.x, camera.position.z - target.z) <= 0.65) {
         manualTrip = null;
         clearOverlay();
         onMessage?.(`已到达 ${store.name} 顾客入口`);
@@ -533,7 +698,7 @@ export function createPlanGuide({
 
   return {
     fromEntrance, previewFromCorridor, previewEscalator, previewWalkToStore, flyToStore, guideBetween,
-    resolveTarget, boardNearby, walkToEscalator,
+    resolveTarget, boardNearby, walkToEscalator, startManualTour, manualTourStatus, manualRouteTrace,
     nearbyTransferFloor: (floor, position) => nearbyTransfer(floor, position)?.to.floor ?? null,
     update, isAnimating, cancel, setPathFactory,
     setVisibleFloor: (id) => { visibleFloor = id; },

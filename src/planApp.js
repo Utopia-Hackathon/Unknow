@@ -531,8 +531,8 @@ function startManualRoute() {
   const targetFloor = String(result.targetFloor || selectedStore.floor || '').toUpperCase();
   setMessage(
     `<strong>从 1F 模型入口走向 ${selectedStore.name}</strong><br/>`
-    + `目标 ${targetFloor}。沿黄色路线走，靠近梯口按 <strong>E</strong>；`
-    + '到站后继续自行前往下一段扶梯。<br/>'
+    + `目标 ${targetFloor}，共 ${result.steps} 段设备。沿黄色路线走，靠近梯口按 <strong>E</strong>；`
+    + '到站后继续自行前往下一段扶梯，<strong>不会自动瞬移或跳层</strong>。<br/>'
     + '<span class="dim">入口为模型走廊点，非现场核验门洞；可用“切换到总览”查看完整路线，再切回继续。</span>'
   );
 }
@@ -772,6 +772,7 @@ async function init() {
   window.__guide = guide;
   window.__manualTour = {
     getStatus: () => syncManualTourStatus(),
+    getTrace: () => guide?.manualRouteTrace?.() ?? [],
   };
   window.__perf = perf;
   // 楼板基准面（本层地面 y）。legacy 的 floorView.getFloorTop 返回 level.y + 半板厚，
