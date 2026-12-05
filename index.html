@@ -7,6 +7,11 @@
   <meta http-equiv="pragma" content="no-cache" />
   <meta http-equiv="expires" content="0" />
   <title>正弘城 3D 数智商圈 · 新建模</title>
+  <script>
+    if (location.protocol === 'file:' && !location.pathname.endsWith('/dist/index.html')) {
+      location.replace('./dist/index.html');
+    }
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230f172a'/><path d='M4 11V5l4 4 4-4v6' stroke='%2338bdf8' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
   <style>
     :root { color-scheme: dark; }
@@ -77,6 +82,9 @@
     <div class="results" id="results"></div>
     <div class="route-actions">
       <button id="walk-preview-btn" type="button">同层试走</button>
+      <button id="escalator-btn" type="button">试乘飞天扶梯</button>
+      <button id="escalator-first-btn" type="button" title="从 1F 模型走廊出发">1F 扶梯试走</button>
+      <button id="escalator-adjacent-btn" type="button" title="从 1F 模型走廊出发逐层换乘">逐层扶梯试乘</button>
       <button id="entrance-btn" type="button">从 1F 出发</button>
       <button id="manual-route-btn" type="button">沿路线手动走</button>
     </div>
@@ -86,6 +94,6 @@
 
   <aside id="dashboard" class="dash-root" aria-label="经营决策看板"></aside>
 
-  <script type="module" src="/src/planApp.js"></script>
+  <script type="module" src="./src/planApp.js"></script>
 </body>
 </html>

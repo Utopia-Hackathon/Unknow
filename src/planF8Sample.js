@@ -31,22 +31,54 @@ function indexOf(poly, point) {
   return poly.findIndex(([x, y]) => x === point[0] && y === point[1]);
 }
 
-function addRailing(group, outline, ground) {
+function railingSpans(a, b, opening) {
+  if (!opening) return [[a, b]];
+  const { from, to, width } = opening;
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  const dx = (to.x - from.x) / length;
+  const dz = (to.z - from.z) / length;
+  const local = ([x, z]) => [
+    (x - from.x) * dx + (z - from.z) * dz,
+    -(x - from.x) * dz + (z - from.z) * dx,
+  ];
+  const start = local(a);
+  const end = local(b);
+  let lo = 0;
+  let hi = 1;
+  for (const [axis, min, max] of [[0, -0.12, length + 0.12], [1, -width / 2, width / 2]]) {
+    const delta = end[axis] - start[axis];
+    if (Math.abs(delta) < 1e-6) {
+      if (start[axis] < min || start[axis] > max) return [[a, b]];
+      continue;
+    }
+    const t0 = (min - start[axis]) / delta;
+    const t1 = (max - start[axis]) / delta;
+    lo = Math.max(lo, Math.min(t0, t1));
+    hi = Math.min(hi, Math.max(t0, t1));
+    if (hi <= lo) return [[a, b]];
+  }
+  const at = (t) => a.map((value, i) => value + (b[i] - value) * t);
+  return [[a, at(lo)], [at(hi), b]].filter(([startPoint, endPoint]) =>
+    Math.hypot(endPoint[0] - startPoint[0], endPoint[1] - startPoint[1]) > 0.08);
+}
+
+function addRailing(group, outline, ground, openings = []) {
   const frames = [];
   const glazing = [];
   const railHeight = 1.1;
-  for (let i = 1; i < outline.length; i++) {
-    const edge = edgeOf(outline[i - 1], outline[i]);
+  let spans = outline.slice(1).map((b, i) => [outline[i], b]);
+  for (const opening of openings) spans = spans.flatMap(([a, b]) => railingSpans(a, b, opening));
+  for (const [a, b] of spans) {
+    const edge = edgeOf(a, b);
     const fields = Math.max(1, Math.ceil(edge.length / 1.35));
     const width = edge.length / fields;
     for (let field = 0; field < fields; field++) {
       frames.push(along(edge, width * field, ground + 0.54, [0.055, 1.08, 0.07]));
       glazing.push(along(edge, width * (field + 0.5), ground + 0.55, [width - 0.06, 0.88, 0.025]));
     }
+    frames.push(along(edge, edge.length, ground + 0.54, [0.055, 1.08, 0.07]));
     frames.push(along(edge, edge.length / 2, ground + railHeight, [edge.length + 0.025, 0.055, 0.08]));
   }
-  const [x, z] = outline.at(-1);
-  frames.push({ center: [x, ground + 0.54, z], size: [0.055, 1.08, 0.07] });
   addBoxes(group, 'plan-f8-railing-frame', new THREE.MeshStandardMaterial({
     color: 0x4b4d4e, roughness: 0.53,
   }), frames);
@@ -143,8 +175,19 @@ export function buildF8Sample({ blocks, ground, ceilingY, toWorld, canWalk, hasA
   overhead.userData.kind = 'plan-f8-overhead';
   overhead.visible = false;
   group.add(overhead);
-  addRailing(group, atrium.outer.slice(start, end + 1).map(toWorld), ground);
+  const outline = atrium.outer.slice(start, end + 1).map(toWorld);
+  const openings = [];
+  const setLandingOpening = (opening) => {
+    if (opening) openings.push(opening);
+    for (const mesh of group.children.filter((child) => child.userData.kind?.startsWith('plan-f8-railing'))) {
+      group.remove(mesh);
+      mesh.dispose();
+      mesh.material.dispose();
+    }
+    addRailing(group, outline, ground, openings);
+  };
+  setLandingOpening();
   addWalkway(group, overhead, ground, ceilingY, toWorld, canWalk);
   addFrontages(group, blocks, ground, toWorld, canWalk);
-  return { group, overhead };
+  return { group, overhead, setLandingOpening };
 }

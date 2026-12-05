@@ -28,6 +28,7 @@ import { createPlanGuide } from './planGuide.js';
 import { canWalkSegment } from './planWalking.js';
 import { matchStoreToBlock, planShopBlocks } from './planNavigation.js';
 import navigation from '../data/plans/NAVIGATION.json';
+import { addPlanEscalators } from './planEscalators.js';
 
 const canvas = document.getElementById('scene');
 const ui = {
@@ -43,6 +44,9 @@ const ui = {
   walkPreviewBtn: document.getElementById('walk-preview-btn'),
   manualRouteBtn: document.getElementById('manual-route-btn'),
   previewRouteBtn: document.getElementById('preview-route-btn'),
+  escalatorBtn: document.getElementById('escalator-btn'),
+  escalatorFromFirstBtn: document.getElementById('escalator-first-btn'),
+  adjacentEscalatorBtn: document.getElementById('escalator-adjacent-btn'),
   cutBtn: document.getElementById('cut-btn'),
 };
 
@@ -137,18 +141,35 @@ function drawGuidePath(points) {
 }
 
 async function loadPlans() {
+  const inlineNode = document.getElementById('inline-plan-data');
+  if (inlineNode) {
+    try {
+      const inline = JSON.parse(inlineNode.textContent);
+      const plans = [];
+      for (let i = 1; i <= 8; i++) {
+        const floor = `f${i}`;
+        if (!inline[floor]?.plan) continue;
+        namesByFloor[floor] = inline[floor].names;
+        plans.push({ floor, plan: inline[floor].plan, names: inline[floor].names?.blocks });
+      }
+      return { plans, align: inline.CALIBRATION?.floors ?? null };
+    } catch (error) {
+      console.error('[plan] 内嵌平面数据解析失败，回退 fetch', error);
+    }
+  }
   const plans = [];
   for (let i = 1; i <= 8; i++) {
     const floor = `f${i}`;
     try {
       const res = await fetch(`./data/plans/${floor}/plan.json`, { cache: 'no-store' });
       if (!res.ok) continue;
-      plans.push({ floor, plan: await res.json() });
+      const plan = await res.json();
       // 命名表（#147 路 B）：用于「点店跳门口」的店名↔block 匹配；没有就当 0 命名，不硬配。
       try {
         const nr = await fetch(`./data/plans/${floor}/names.json`, { cache: 'no-store' });
         if (nr.ok) namesByFloor[floor] = await nr.json();
       } catch { /* 该层无命名表 */ }
+      plans.push({ floor, plan, names: namesByFloor[floor]?.blocks });
     } catch { /* 该层未出图 */ }
   }
   let align = null;
@@ -407,6 +428,21 @@ function bindUI() {
   });
   ui.entranceBtn?.addEventListener('click', () => startPhysicalRoute());
   ui.manualRouteBtn?.addEventListener('click', () => startPhysicalRoute(true));
+  ui.escalatorBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) { stopGuide(); return; }
+    const result = guide?.previewEscalator(currentFloor);
+    if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
+  });
+  ui.escalatorFromFirstBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) { stopGuide(); return; }
+    const result = guide?.previewEscalator('f1', { startOnFirst: true, store: selectedStore });
+    if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
+  });
+  ui.adjacentEscalatorBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) { stopGuide(); return; }
+    const result = guide?.previewEscalator('f1', { startOnFirst: true, adjacentOnly: true });
+    if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
+  });
   ui.walkPreviewBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     if (!selectedStore) { setMessage('请先搜索并选择目标店铺'); return; }
@@ -476,6 +512,7 @@ async function init() {
     return;
   }
   model = buildPlanFloors(plans, { align });
+  addPlanEscalators(model, align, navigation.escalatorFits || []);
   scene.add(model.group);
 
   // 点位表：看板与搜索共用。缺失时 loadStores 回退占位数据并把 source 带出来，

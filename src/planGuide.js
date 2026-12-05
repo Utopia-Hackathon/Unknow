@@ -161,13 +161,14 @@ export function createPlanGuide({
     };
   }
 
-  function pose(point, next = point) {
+  function pose(point, next = point, followSlope = false) {
     camera.position.set(point.x, point.y + EYE_H, point.z);
     const dx = next.x - point.x;
     const dz = next.z - point.z;
     const distance = Math.hypot(dx, dz);
     if (distance > 1e-5) {
-      const look = { x: point.x + dx * 4 / distance, y: point.y + EYE_H, z: point.z + dz * 4 / distance };
+      const pitch = followSlope ? Math.max(-0.52, Math.min(0.26, (next.y - point.y) / distance)) : 0;
+      const look = { x: point.x + dx * 4 / distance, y: point.y + EYE_H + pitch * 4, z: point.z + dz * 4 / distance };
       camera.lookAt(look.x, look.y, look.z);
       controls?.target?.set(look.x, look.y, look.z);
     }
@@ -213,19 +214,55 @@ export function createPlanGuide({
     return true;
   }
 
+  function previewEscalator(floor, { startOnFirst = false, store = null, adjacentOnly = false } = {}) {
+    if (physical) return { ok: false, reason: '请先到站或停止当前路线' };
+    let origin;
+    let destination;
+    if (startOnFirst) {
+      floor = 'f1';
+      const first = corridorAnchor(model, floor, planByFloor.get(floor), align?.[floor]);
+      if (first) origin = { ...first, floor, y: SLAB_T };
+      if (store) {
+        const target = resolveTarget(store);
+        if (!target.ok) return target;
+        destination = { ...target, y: floorBaseY(floorOrder(target.floor) - 1) + SLAB_T };
+      }
+    }
+    const actions = transport.previewRoute(floor, { origin, destination, adjacentOnly, longOnly: !startOnFirst });
+    if (!actions.length) return {
+      ok: false,
+      reason: startOnFirst ? '1F 模型走廊到目标的扶梯路线未连通' : '请切换到 4F、6F 或 8F 试乘',
+    };
+    const sequence = rideSequence(actions);
+    if (!sequence.length) return { ok: false, reason: '已到试走终点' };
+    cancel();
+    drawPath([sequence[0].from, ...sequence.map(({ to }) => to)]);
+    pose(sequence[0].from, sequence[0].to);
+    onFloorChange?.(sequence[0].from.floor, true);
+    onManualStart?.();
+    physical = {
+      sequence, index: 0, elapsed: 0,
+      preview: adjacentOnly ? '逐层扶梯试乘' : '扶梯试走',
+      previewTarget: destination?.store?.name,
+    };
+    return { ok: true };
+  }
+
   const stageText = {
     walk: '沿走廊步行', call: '呼梯并等候', open: '等厅门开启',
     board: '登梯', close: '等轿厢关门', ride: '乘梯中', exit: '出梯',
   };
 
   function finishPhysical() {
-    const { manual, cancelled, store } = physical;
+    const { manual, cancelled, store, preview, previewTarget } = physical;
     physical = null;
     onShellCut?.(false);
     if (!manual || cancelled) clearOverlay();
     if (cancelled) onManualStart?.();
     onMessage?.(cancelled ? '已到安全平台，可继续手动漫游' :
-      manual ? '已下梯，继续沿路线步行' : `已到达 ${store.name} 顾客入口`);
+      previewTarget ? `已到达 ${previewTarget} 的模型门口候选` :
+        preview ? '已到达扶梯试乘平台（模型拟合）' :
+        manual ? '已下梯，继续沿路线步行' : `已到达 ${store.name} 顾客入口`);
   }
 
   function updatePhysical(dt) {
@@ -241,7 +278,7 @@ export function createPlanGuide({
           onFloorChange?.('all', true);
           onShellCut?.(true);
         }
-        onMessage?.(stageText[part.stage]);
+        onMessage?.(physical.preview ? `${physical.preview}（模型拟合） · ${stageText[part.stage]}` : stageText[part.stage]);
       }
       const time = Math.min(remaining, part.seconds - physical.elapsed);
       physical.elapsed += time;
@@ -250,7 +287,7 @@ export function createPlanGuide({
       const { from, to } = part;
       const point = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t,
         z: from.z + (to.z - from.z) * t };
-      pose(point, to);
+      pose(point, to, part.device === 'escalator' && part.stage === 'ride');
       if (t < 1) return true;
       physical.index += 1;
       physical.elapsed = 0;
@@ -395,7 +432,7 @@ export function createPlanGuide({
   }
 
   return {
-    fromEntrance, previewFromCorridor, previewWalkToStore, flyToStore, guideBetween, resolveTarget, boardNearby,
+    fromEntrance, previewFromCorridor, previewEscalator, previewWalkToStore, flyToStore, guideBetween, resolveTarget, boardNearby,
     update, isAnimating, cancel, setPathFactory,
     setVisibleFloor: (id) => { visibleFloor = id; },
   };

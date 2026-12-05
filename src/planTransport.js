@@ -11,8 +11,8 @@ const confirmed = (value) => value?.status === 'verified' &&
 const length = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 const walkLength = (points) => points.slice(1).reduce((sum, point, index) => sum + length(points[index], point), 0);
 
-function platform(model, align, value) {
-  if (!confirmed(value)) return null;
+function platform(model, align, value, modelFit = false) {
+  if (!value || (!modelFit && !confirmed(value))) return null;
   const floor = model.floors.find((item) => item.id === value.floor);
   const coords = doorToWorld(value.point, align?.[value.floor]);
   if (!coords || !floor || !isWalkable(model, floor.id, ...coords, WALK_MARGIN)) return null;
@@ -24,7 +24,7 @@ function modelPoint(point, floor) {
   return { x: point[0], y: point[1], z: point[2], floor };
 }
 
-function clearVerticalTrack(model, from, to) {
+export function clearVerticalTrack(model, from, to, margin = WALK_MARGIN) {
   const steps = Math.max(1, Math.ceil(length(from, to) / SPACE_STEP));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -34,15 +34,15 @@ function clearVerticalTrack(model, from, to) {
     for (const floor of model.floors) {
       if (y + BODY_HEIGHT <= floor.y || y >= floor.y + FLOOR_H) continue;
       const insideHole = (floor.holesPoly || []).some((hole) =>
-        pointInPolygon(x, z, hole) && distToPolygon(x, z, hole) >= WALK_MARGIN,
+        pointInPolygon(x, z, hole) && distToPolygon(x, z, hole) >= margin,
       );
       if (!pointInPolygon(x, z, floor.hull) ||
-          distToPolygon(x, z, floor.hull) < WALK_MARGIN) return false;
+          distToPolygon(x, z, floor.hull) < margin) return false;
       if (y < floor.y + SLAB_T - EPSILON && !insideHole) return false;
       if (y < floor.y + FLOOR_H && floor.units.some(({ poly, bbox }) =>
-        x >= bbox.x0 - WALK_MARGIN && x <= bbox.x1 + WALK_MARGIN &&
-        z >= bbox.z0 - WALK_MARGIN && z <= bbox.z1 + WALK_MARGIN &&
-        (pointInPolygon(x, z, poly) || distToPolygon(x, z, poly) < WALK_MARGIN),
+        x >= bbox.x0 - margin && x <= bbox.x1 + margin &&
+        z >= bbox.z0 - margin && z <= bbox.z1 + margin &&
+        (pointInPolygon(x, z, poly) || distToPolygon(x, z, poly) < margin),
       )) return false;
     }
   }
@@ -57,12 +57,13 @@ function wait(stage, at, seconds) {
   return { stage, from: at, to: at, seconds };
 }
 
-function transferFor(model, align, record) {
-  if (!confirmed(record) || !record.id || !['lift', 'escalator'].includes(record.kind)) return null;
+function transferFor(model, align, record, modelFit = false) {
+  if (!record) return null;
+  if ((!confirmed(record) && !modelFit) || !record.id || !['lift', 'escalator'].includes(record.kind)) return null;
   // Scene construction registers the physical shaft or belt after its openings, platforms and fixtures are in place.
   if (!model.transportDevices?.has(record.id)) return null;
-  const from = platform(model, align, record.from);
-  const to = platform(model, align, record.to);
+  const from = platform(model, align, record.from, modelFit);
+  const to = platform(model, align, record.to, modelFit);
   if (!from || !to || from.floor === to.floor) return null;
   const enter = modelPoint(record.track?.[0], from.floor);
   const exit = modelPoint(record.track?.[1], to.floor);
@@ -95,6 +96,7 @@ export function createPlanTransport(model, align = {}, data = {}) {
     if (point && door.blockId) doors.set(`${point.floor}:${door.blockId}`, point);
   }
   const transfers = entries('transfers').map((entry) => transferFor(model, align, entry)).filter(Boolean);
+  const previews = (model.escalatorPreviews || []).map((entry) => transferFor(model, align, entry, true)).filter(Boolean);
 
   function nearby(floor, position) {
     return transfers.filter(({ from }) => from.floor === floor &&
@@ -102,8 +104,7 @@ export function createPlanTransport(model, align = {}, data = {}) {
       canWalkSegment(model, floor, position, from));
   }
 
-  function route(from, to, kind) {
-    const allowed = kind ? transfers.filter((transfer) => transfer.kind === kind) : transfers;
+  function routeWith(from, to, allowed) {
     const nodes = [from, to, ...allowed.flatMap((transfer) => [transfer.from, transfer.to])];
     const costs = nodes.map(() => Infinity);
     const paths = nodes.map(() => null);
@@ -144,7 +145,34 @@ export function createPlanTransport(model, align = {}, data = {}) {
     return [];
   }
 
-  return { entrance, transfers, doors, nearby, route };
+  function route(from, to, kind) {
+    const allowed = kind ? transfers.filter((transfer) => transfer.kind === kind) : transfers;
+    return routeWith(from, to, allowed);
+  }
+
+  function previewRoute(floor, { origin, destination, adjacentOnly = false, longOnly = false } = {}) {
+    const choices = previews.filter(({ from, to }) => {
+      const adjacent = Math.abs(from.y - to.y) <= FLOOR_H + EPSILON;
+      return (!adjacentOnly || adjacent) && (!longOnly || !adjacent);
+    });
+    const lowest = choices.reduce((best, option) => !best || option.from.y < best.from.y ? option : best, null);
+    const startFloor = floor === 'all' ? lowest?.from.floor : floor;
+    const departures = choices.filter(({ from }) => from.floor === startFloor);
+    const preferred = departures.find(({ from, to }) => destination ? (destination.y > from.y) === (to.y > from.y) : to.y > from.y);
+    const start = preferred ?? departures[0];
+    if (!start) return [];
+    const up = start.to.y > start.from.y;
+    const direction = choices.filter(({ from, to }) => (to.y > from.y) === up);
+    if (destination) return routeWith(origin ?? start.from, destination, choices);
+    const endpoints = [...direction].sort((a, b) => up ? b.to.y - a.to.y : a.to.y - b.to.y);
+    for (const { to } of endpoints) {
+      const actions = routeWith(origin ?? start.from, to, direction);
+      if (actions.length) return actions;
+    }
+    return [];
+  }
+
+  return { entrance, transfers, previews, doors, nearby, route, previewRoute };
 }
 
 export function rideSequence(actions) {

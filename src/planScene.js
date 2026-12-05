@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { towerFootprints, massingTopY } from './massing.js';
 import { addTowerFacade, buildPodiumFacade } from './planFacade.js';
 import { buildF8Sample } from './planF8Sample.js';
+import { addBoxes } from './planMesh.js';
 
 export const FLOOR_H = 4;
 export const SLAB_T = 0.3;
@@ -113,6 +114,28 @@ function extrude(shape, height) {
 }
 
 const MATS = {};
+// The large and small ovals are visible on the stacked guide plans and in the entrance and atrium footage.
+const MAIN_ATRIUM = { f2: 'w001', f3: 'w001', f4: 'w002', f5: 'w003', f6: 'w002', f7: 'w002', f8: 'w001' };
+const SOUTH_ATRIUM = { f2: 'w004', f3: 'w005', f4: 'w005', f5: 'w006', f6: 'w009', f7: 'w005', f8: 'w002' };
+
+function addAtriumTrim(group, polygon, y, materials) {
+  const band = [];
+  const light = [];
+  for (let i = 0; i < polygon.length; i++) {
+    const [ax, az] = polygon[i];
+    const [bx, bz] = polygon[(i + 1) % polygon.length];
+    const length = Math.hypot(bx - ax, bz - az);
+    if (length < 0.05) continue;
+    const x = (ax + bx) / 2;
+    const z = (az + bz) / 2;
+    const angle = Math.atan2(az - bz, bx - ax);
+    band.push({ center: [x, y + 0.12, z], size: [length + 0.025, 0.24, 0.038], angle });
+    light.push({ center: [x, y + 0.038, z], size: [length, 0.025, 0.054], angle });
+  }
+  addBoxes(group, 'plan-atrium-trim', materials.atriumTrim, band);
+  addBoxes(group, 'plan-atrium-light', materials.atriumLight, light);
+}
+
 function mats() {
   if (MATS.slab) return MATS;
   MATS.slab = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.95, side: THREE.DoubleSide });
@@ -121,6 +144,8 @@ function mats() {
   MATS.shopB = new THREE.MeshStandardMaterial({ color: 0x8b94a6, roughness: 0.9 });
   MATS.wall = new THREE.MeshStandardMaterial({ color: 0xd9d5cc, roughness: 0.92, side: THREE.DoubleSide });
   MATS.ceiling = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.95, side: THREE.DoubleSide });
+  MATS.atriumTrim = new THREE.MeshStandardMaterial({ color: 0xb68c5c, roughness: 0.49, metalness: 0.38 });
+  MATS.atriumLight = new THREE.MeshStandardMaterial({ color: 0xffe5be, emissive: 0xffae50, emissiveIntensity: 0.75 });
   MATS.ledge = new THREE.MeshStandardMaterial({ color: 0x6f7683, roughness: 0.95, side: THREE.DoubleSide });
   MATS.ledge = new THREE.MeshStandardMaterial({ color: 0x6f7683, roughness: 0.95, side: THREE.DoubleSide });
   return MATS;
@@ -190,7 +215,7 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     return raw;
   }
 
-  plans.forEach(({ floor, plan }, index) => {
+  plans.forEach(({ floor, plan, names }, index) => {
     const y = floorBaseY(index);
     const fg = new THREE.Group();
     fg.userData = { kind: 'plan-floor', floor, index, y };
@@ -199,7 +224,12 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     const dx = off?.dx || 0;
     const dz = off?.dz || 0;
 
-    const blocks = plan.blocks;
+    // The floor-plan trace does not encode every shop's fill correctly.
+    // Use the reviewed shop labels to restore those blocks as solid premises.
+    const blocks = plan.blocks.map((block) =>
+      block.kind === 'void' && names?.[block.id]?.kind === 'shop' && names[block.id].name
+        ? { ...block, kind: 'unit' }
+        : block);
     const units = [];
     const hull = tightHull(perFloorPts[index]); // 地板/天花板贴本层（外壳另用 commonHull）
 
@@ -216,10 +246,12 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     hull.forEach(([wx, wz], i) => (i === 0 ? slabShape.moveTo(wx, -wz) : slabShape.lineTo(wx, -wz)));
     slabShape.closePath();
     for (const b of blocks) {
-      if (b.kind !== 'void' || b.areaPx <= VOID_HOLE_MIN) continue;
+      const atrium = b.id === MAIN_ATRIUM[floor] || b.id === SOUTH_ATRIUM[floor];
+      if (b.kind !== 'void' || (!atrium && b.areaPx <= VOID_HOLE_MIN)) continue;
       holes += 1;
       const world = b.outer.map(([px, py]) => { const [wx, wz] = planToWorld([px, py]); return [wx + dx, wz - dz]; });
       holesPoly.push(world);
+      if (atrium) addAtriumTrim(fg, world, y, m);
       const hole = new THREE.Path();
       world.forEach(([wx, wz], i) => (i === 0 ? hole.moveTo(wx, -wz) : hole.lineTo(wx, -wz)));
       hole.closePath();
@@ -262,25 +294,10 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     }
     // —— 天花板：本层顶面（= 上一层楼板底面），第一人称时打开 ——
     // 形状跟着「本层地板」走（凸包挖掉大 void），否则抬头会看到一块盖住中庭的平板。
-    const ceilingShape = new THREE.Shape();
-    hull.forEach(([wx, wz], i) => (i === 0 ? ceilingShape.moveTo(wx, -wz) : ceilingShape.lineTo(wx, -wz)));
-    ceilingShape.closePath();
-    for (const b of blocks) {
-      if (b.kind !== 'void' || b.areaPx <= VOID_HOLE_MIN) continue;
-      const hole = new THREE.Path();
-      b.outer.forEach(([px, py], i) => {
-        const [wx, wz] = planToWorld([px, py]);
-        // shape 的 y 用 plan.y：world z = -plan.y → plan.y = -(wz - dz)
-        if (i === 0) hole.moveTo(wx + dx, -(wz - dz));
-        else hole.lineTo(wx + dx, -(wz - dz));
-      });
-      hole.closePath();
-      ceilingShape.holes.push(hole);
-    }
-    const ceilingGeo = new THREE.ShapeGeometry(ceilingShape);
-    ceilingGeo.rotateX(Math.PI / 2);
+    const ceilingGeo = new THREE.ShapeGeometry(slabShape);
+    ceilingGeo.rotateX(-Math.PI / 2);
     const ceiling = new THREE.Mesh(ceilingGeo, m.ceiling);
-    ceiling.position.set(dx, y + FLOOR_H - 0.005, -dz); // 与店铺顶面差 5mm：不露缝也不 z-fighting
+    ceiling.position.set(0, y + FLOOR_H - 0.005, 0); // slabShape 已在世界坐标系，避免重复平移。
     ceiling.userData = { kind: 'plan-ceiling', floor };
     ceiling.visible = false;
     fg.add(ceiling);
@@ -301,6 +318,7 @@ export function buildPlanFloors(plans, { align = null } = {}) {
       if (sample) {
         fg.add(sample.group);
         floorModel.overhead = sample.overhead;
+        floorModel.setLandingOpening = sample.setLandingOpening;
       }
     }
   });
@@ -423,6 +441,9 @@ function czOf(hull) { return hull.reduce((s, p) => s + p[1], 0) / hull.length; }
  */
 export function setPlanLayout(model, floorId, { firstPerson = false, all = false } = {}) {
   const target = model.floors.find((f) => f.id === floorId);
+  for (const escalator of model.escalatorMeshes || []) {
+    escalator.visible = all || escalator.userData.floors.includes(floorId);
+  }
   for (const f of model.floors) {
     const on = all ? true : (target ? f.id === target.id : false);
     f.group.visible = on;
