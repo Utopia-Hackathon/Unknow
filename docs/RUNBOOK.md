@@ -109,7 +109,7 @@ node --test scripts/register-plans.test.mjs             # 单测（CI data job �
 
 ### 浏览器验收探针
 
-`scripts/check-acceptance-cdp.mjs` 把 `ACCEPTANCE.md` 的 A 编号变成一条可复跑的命令。零依赖：只用 Node 22 内置的 `fetch` + `WebSocket`，**不要装 Playwright**（本机 `npm install` 常被中断，且会破坏 `node_modules` 的 junction）。
+`scripts/check-acceptance-cdp.mjs` 把 `ACCEPTANCE.md` 的 A 编号变成一条可复跑的命令。零依赖：只用 Node 22 内置模块（`fetch` / `WebSocket` / `node:fs` / `node:path`），**不要装 Playwright**（本机 `npm install` 常被中断，且会破坏 `node_modules` 的 junction）。
 
 三步：
 
@@ -118,15 +118,34 @@ node --test scripts/register-plans.test.mjs             # 单测（CI data job �
 npm run preview -- --port 4173
 
 # 2) 起一个独立 profile 的 Chrome（Chrome ≥136 禁止默认 profile 开调试端口）
-chrome --remote-debugging-port=9222 --remote-allow-origins='*' \
+#    端口用 94xx，不要用 9222——本机 9222 常被 Edge 占用，Chrome 绑不上会静默退化成普通窗口
+chrome --remote-debugging-port=9444 --remote-allow-origins='*' \
        --user-data-dir=/tmp/cdp-profile --no-first-run --no-default-browser-check \
        http://localhost:4173/
 
 # 3) 跑探针
-node scripts/check-acceptance-cdp.mjs --port 9222
-node scripts/check-acceptance-cdp.mjs --port 9222 --json        # 机器可读
-node scripts/check-acceptance-cdp.mjs --port 9222 --only boot,A06-dashboard,A12-advisor
+node scripts/check-acceptance-cdp.mjs --port 9444
+node scripts/check-acceptance-cdp.mjs --port 9444 --json                 # 机器可读
+node scripts/check-acceptance-cdp.mjs --port 9444 --shot /tmp/cdp-shots  # 每项落一张 PNG（8 项含 SKIP 项）
+node scripts/check-acceptance-cdp.mjs --port 9444 --no-reset             # 跑完不复位（默认会复位）
+node scripts/check-acceptance-cdp.mjs --port 9444 --only boot,A07-dashboard-fields,A12-advisor
 ```
+
+**两种跑法（#85）**：
+
+- **核显 / 独显正常跑法（推荐）**：就按上面三步，Chrome **不要加** `--use-gl=swiftshader`。11-28 实测本机默认走 `ANGLE Intel UHD` 核显硬件加速，同一套探针零 `evaluate` 超时、**PASS 7 / SKIP 1 / FAIL 0**；`--shot` 下 8 项各落一张 PNG，跑完自动 `Page.reload` 复位回默认总览（可用 `--no-reset` 关）。帧率判据另见下节，**不进这个脚本**。
+- **软渲染跑法（只作环境排查）**：仅当机器确实没有硬件加速才显式加 `--use-gl=swiftshader`。此时 WebGL 重绘会阻塞主线程，部分 `evaluate` 超时 → 记 **WARN**（判据未判定，**不是 FAIL 也不是 PASS**），需在 GPU 机复跑才能定论；不得拿软渲染的 WARN 说某行通过。判定四级含义见下。
+
+**旧 id 别名表（#85，改名前写的命令仍可用）**：
+
+| 旧 id（deprecated） | 新 id | 实际验的 / §2 行 |
+| --- | --- | --- |
+| `A04-view-mode` | `A08-view-toggle` | 第一人称/总览**按钮两态** → A08（不覆盖 WASD / 不掉落） |
+| `A06-dashboard` | `A07-dashboard-fields` | 指标卡字段齐全 → A07（不验事件内容） |
+
+`--only` 传旧 id 仍命中新检查项， stderr 打一行 `[deprecated]` 提示。注意探针 **id 名 ≠ §2 行号**：`A04-view-mode` 旧名验的是 A08、`A06-dashboard` 旧名验的是 A07，**都不是** §2 的 A04（释放空桌）/ A06（流失事件）；A04/A05/A06 的事件内容判据本探针不覆盖，引用 PASS 前先对照脚本头部的「探针项 ↔ §2 行」表。
+
+**截图与复位（#85）**：`--shot <dir>` 对每项 `run()` 后立即 `Page.captureScreenshot`，文件名 `<id>-<HHmmss>.png`，PASS/SKIP/FAIL/WARN 都截（便于事后判因）；JSON 输出多一个 `shots` 数组。截图不改页面状态，故不破坏后续项判据。全量跑完默认 `Page.reload` + 等首帧复位回默认总览，JSON 输出多一个 `reset` 字段；复位前的 `uncaught` / `consoleErrors` 已快照，不被 reload 后的新异常污染。
 
 退出码：`0` 全 PASS / `1` 有 FAIL / `2` 无 FAIL 但有 WARN 或 SKIP。
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 验收复核探针（Issue #53 / A-04）
+// 验收复核探针（Issue #53 / A-04；#85 脚本卫生收口）
 //
 // 目的：把「A 复核通过」这句话变成一条别人也能跑出同样输出的命令。
 //
@@ -7,14 +7,16 @@
 //   # 1) 先起应用（任选其一）
 //   npm run preview -- --port 4173
 //   # 2) 再起一个带调试端口的 Chrome（必须独立 user-data-dir，Chrome ≥136 限制）
-//   chrome --remote-debugging-port=9222 --remote-allow-origins=* \
+//   chrome --remote-debugging-port=9444 --remote-allow-origins=* \
 //          --user-data-dir=<独立目录> --no-first-run --no-default-browser-check \
 //          http://localhost:4173/
 //   # 3) 跑探针
-//   node scripts/check-acceptance-cdp.mjs --port 9222
-//   node scripts/check-acceptance-cdp.mjs --port 9222 --json
+//   node scripts/check-acceptance-cdp.mjs --port 9444
+//   node scripts/check-acceptance-cdp.mjs --port 9444 --json
+//   node scripts/check-acceptance-cdp.mjs --port 9444 --shot /tmp/cdp-shots   # 每项落一张 PNG
+//   node scripts/check-acceptance-cdp.mjs --port 9444 --no-reset              # 跑完不复位（默认复位）
 //
-// 零依赖：只用 Node 22 内置的 fetch + WebSocket，不装 Playwright。
+// 零依赖：只用 Node 22 内置模块（fetch / WebSocket / node:fs / node:path），不装 Playwright。
 // 原因：本机 `npm install` 常被 SIGTERM 打断，且会破坏 node_modules 的 junction。
 //
 // ── 三个硬坑（改动本文件前必读）─────────────────────────────────
@@ -24,13 +26,39 @@
 // 3. 点击一律走 DOM 的 el.click()，不用 Input.dispatchMouseEvent——
 //    后者在软渲染 + 无焦点时容易卡住。要在真机上测键鼠才用 Input 域。
 //
+// ── 探针项 ↔ ACCEPTANCE §2 行对照表（引用 PASS 前必查，#85）────────
+// 探针 id               │ 实际验的                    │ §2 行 │ 能否算该行浏览器证据
+// boot                  │ 无未捕获异常                │ 全表前置 │ 准入条件
+// A01-floor-switch      │ 楼层条「全部」→「F8/8F」    │ A01   │ 是（与 11-27 手工复核同向）
+// A02-search            │ 搜「火锅」出现相关文本      │ A02   │ 部分是（文本高亮；飞近另验）
+// A08-view-toggle       │ 第一人称/总览**按钮两态**   │ A08   │ 只覆盖按钮两态，不含 WASD / 不掉落
+// A07-dashboard-fields  │ 指标卡 n / chips / 事件流    │ A07   │ 是（字段齐全）；不验事件内容
+// A07-scenario          │ 滑块归零→2，delta 变化      │ A07   │ 是
+// A12-advisor           │ 规则引擎标签 / caveat / chips │ A12  │ 是
+// A12-5-no-fake-number  │ 缺 aux 输入不得产出假数字   │ A12-5 │ 否：DOM 侧不可构造→SKIP；证据在 advisor.test.mjs
+//
+// 红线：A04 / A05 / A06 的事件内容判据（跳号原因 / 回捞 / 流失计入）本探针**不覆盖**；
+// 不得因探针旧名含 A04/A06 就把它们说成「脚本已验」。旧名别名见下方 ID_ALIASES。
+//
 // 退出码：0 全通过 / 1 有 FAIL / 2 只有 WARN 与 SKIP（无 FAIL）
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const DEFAULT_PORT = 9222;
 const DEFAULT_URL_HINT = '';
 
+// #85：旧探针 id → 新 id。--only 用旧名仍命中，仅打一行 deprecation note（stderr）。
+const ID_ALIASES = {
+  'A04-view-mode': 'A08-view-toggle',
+  'A06-dashboard': 'A07-dashboard-fields',
+};
+
 function parseArgs(argv) {
-  const o = { port: DEFAULT_PORT, json: false, urlHint: DEFAULT_URL_HINT, verbose: false, only: null };
+  const o = {
+    port: DEFAULT_PORT, json: false, urlHint: DEFAULT_URL_HINT, verbose: false,
+    only: null, shot: null, reset: true,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--port') o.port = Number(argv[++i]);
@@ -38,15 +66,49 @@ function parseArgs(argv) {
     else if (a === '--url') o.urlHint = argv[++i];
     else if (a === '--verbose') o.verbose = true;
     else if (a === '--only') o.only = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
+    else if (a === '--shot') o.shot = argv[++i];
+    else if (a === '--reset') o.reset = true;
+    else if (a === '--no-reset') o.reset = false;
     else if (a === '--help' || a === '-h') {
-      console.log('用法: node scripts/check-acceptance-cdp.mjs [--port 9222] [--url <prefix>] [--json] [--verbose] [--only id1,id2]');
+      console.log('用法: node scripts/check-acceptance-cdp.mjs [--port 9222] [--url <prefix>] [--json] [--verbose] [--only id1,id2] [--shot <dir>] [--reset|--no-reset]');
       process.exit(0);
     }
+  }
+  if (o.only) {
+    o.only = o.only.map((id) => {
+      const mapped = ID_ALIASES[id];
+      if (mapped) {
+        console.error(`[deprecated] --only 旧 id「${id}」已改名「${mapped}」（#85），按新 id 执行`);
+        return mapped;
+      }
+      return id;
+    });
   }
   return o;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const hhmmss = () => [new Date().getHours(), new Date().getMinutes(), new Date().getSeconds()]
+  .map((n) => String(n).padStart(2, '0')).join('');
+
+// #85：按项截图。captureScreenshot 不改页面状态，故不会破坏后续项的判据。
+async function captureShot(ctx, shotDir, id, shots) {
+  if (!shotDir) return;
+  try {
+    mkdirSync(shotDir, { recursive: true });
+    const r = await ctx.send('Page.captureScreenshot', { format: 'png' });
+    if (r.result?.data) {
+      const path = join(shotDir, `${id}-${hhmmss()}.png`);
+      writeFileSync(path, Buffer.from(r.result.data, 'base64'));
+      shots.push({ id, path });
+    } else {
+      shots.push({ id, path: null, note: r.__timeout ? 'captureScreenshot 超时' : '响应无 data' });
+    }
+  } catch (err) {
+    shots.push({ id, path: null, note: `截图失败：${err.message}` });
+  }
+}
 
 // 超时不是应用失败：软渲染下 WebGL 重绘会阻塞主线程几十秒。
 // 单独成类，主循环把它记成 WARN，避免把环境限制误判成判据 FAIL。
@@ -169,8 +231,10 @@ function makeChecks(ctx) {
           const b = [...document.querySelectorAll('button')].find((x) => x.classList.contains('active'));
           return b ? b.textContent.trim() : null;
         })()`);
-        const r = await clickByText('8F');
-        if (r === 'notfound') return { level: 'SKIP', detail: '页面上找不到 8F 楼层按钮' };
+        // 楼层条文案随版本演进：新体系为 F1~F8，旧文案为「8F 欢聚」。两者兼容。
+        let r = await clickByText('F8');
+        if (r === 'notfound') r = await clickByText('8F');
+        if (r === 'notfound') return { level: 'SKIP', detail: '页面上找不到 F8/8F 楼层按钮' };
         await sleep(1200);
         const after = await evaluate(`(() => {
           const b = [...document.querySelectorAll('button')].find((x) => x.classList.contains('active'));
@@ -209,8 +273,9 @@ function makeChecks(ctx) {
       },
     },
     {
-      id: 'A04-view-mode',
-      name: 'A04 双视角切换',
+      // #85：旧 id A04-view-mode → A08-view-toggle（只改 id/name，断言逻辑不变）
+      id: 'A08-view-toggle',
+      name: 'A08 视角切换（第一人称/总览按钮两态）',
       async run() {
         const has = await evaluate(`!!document.querySelector('#view-btn')`);
         if (!has) return { level: 'SKIP', detail: '找不到 #view-btn' };
@@ -223,8 +288,9 @@ function makeChecks(ctx) {
       },
     },
     {
-      id: 'A06-dashboard',
-      name: 'A06 指标看板字段齐全',
+      // #85：旧 id A06-dashboard → A07-dashboard-fields（只改 id/name，断言逻辑不变）
+      id: 'A07-dashboard-fields',
+      name: 'A07 指标看板字段齐全',
       async run() {
         if (!(await ensureDashboardOpen())) return { level: 'SKIP', detail: '看板既未打开，也找不到 #dash-btn' };
         const info = await evaluate(`(() => ({
@@ -250,11 +316,22 @@ function makeChecks(ctx) {
           const el = document.querySelector('.dash-delta');
           return el ? el.textContent.trim() : null;
         })()`);
+        // #85 追加项：先把滑块归零并点一次，读确定基线；
+        // 不再依赖「当前值 +4」——否则上一次跑完停在 8 时第二遍恒判 FAIL。
+        await evaluate(`(() => {
+          const i = document.querySelector('#dash-add');
+          i.value = '0';
+          i.dispatchEvent(new Event('input', { bubbles: true }));
+          i.dispatchEvent(new Event('change', { bubbles: true }));
+          const run = document.querySelector('.dash-run');
+          if (run) run.click();
+        })()`);
+        await sleep(1500);
         const before = await readDelta();
+        // 再设到确定值 2，点击后读 delta；两者不同即 PASS。
         const changed = await evaluate(`(() => {
           const i = document.querySelector('#dash-add');
-          const max = Number(i.max || 10);
-          i.value = String(Math.min(Number(i.value) + 4, max));
+          i.value = '2';
           i.dispatchEvent(new Event('input', { bubbles: true }));
           i.dispatchEvent(new Event('change', { bubbles: true }));
           const run = document.querySelector('.dash-run');
@@ -264,8 +341,8 @@ function makeChecks(ctx) {
         await sleep(1500);
         const after = await readDelta();
         if (before === null && after === null) return { level: 'SKIP', detail: '页面上没有 .dash-delta，推演结果区可能未实现' };
-        if (before === after) return { level: 'FAIL', detail: `滑块设为 ${changed} 后 .dash-delta 未变化（仍为「${after}」）` };
-        return { level: 'PASS', detail: `滑块→${changed}，delta「${before}」→「${after}」` };
+        if (before === after) return { level: 'FAIL', detail: `滑块归零→${changed} 后 .dash-delta 未变化（仍为「${after}」）` };
+        return { level: 'PASS', detail: `滑块 0→${changed}，delta「${before}」→「${after}」` };
       },
     },
     {
@@ -337,6 +414,7 @@ try {
 await sleep(2500);
 
 const results = [];
+const shots = [];
 const allChecks = makeChecks(ctx).filter((c) => !opts.only || opts.only.includes(c.id));
 if (!allChecks.length) {
   console.error(`[FATAL] --only 没有匹配到任何检查项：${opts.only.join(',')}`);
@@ -358,6 +436,7 @@ for (const check of allChecks) {
     }
   }
   results.push({ id: check.id, name: check.name, ...r });
+  await captureShot(ctx, opts.shot, check.id, shots);
   if (opts.verbose) console.error(`  ${r.level.padEnd(4)} ${check.id} — ${r.detail}`);
 }
 
@@ -365,26 +444,44 @@ const summary = results.reduce((acc, r) => { acc[r.level] = (acc[r.level] || 0) 
 const failed = results.filter((r) => r.level === 'FAIL');
 const exitCode = failed.length ? 1 : (summary.WARN || summary.SKIP ? 2 : 0);
 
+// 复位前快照事件，避免 reload 后的新异常污染判定读数；不参与退出码。
+const finalEvents = {
+  exceptions: [...ctx.events.exceptions],
+  consoleErrors: [...ctx.events.consoleErrors],
+};
+let resetNote = 'skipped（--no-reset）';
+if (opts.reset) {
+  try {
+    await ctx.send('Page.reload');
+    await sleep(2500); // 等首帧稳定，页面回默认总览（整栋剖切 + 环形铺位）
+    resetNote = 'done（Page.reload + 首帧稳定，已回默认总览）';
+  } catch (err) {
+    resetNote = `failed：${err.message}`;
+  }
+}
+
 if (opts.json) {
   console.log(JSON.stringify({
     target: ctx.target.url,
     chrome: await (await fetch(`http://127.0.0.1:${opts.port}/json/version`)).json().then((v) => v.Browser).catch(() => null),
-    summary, results,
-    uncaught: ctx.events.exceptions.length,
-    consoleErrors: ctx.events.consoleErrors.slice(0, 10),
+    summary, results, shots, reset: resetNote,
+    uncaught: finalEvents.exceptions.length,
+    consoleErrors: finalEvents.consoleErrors.slice(0, 10),
   }, null, 2));
 } else {
   console.log(`\n目标页：${ctx.target.url}`);
   console.log('─'.repeat(78));
   for (const r of results) {
-    console.log(`${r.level.padEnd(5)} ${r.id.padEnd(24)} ${r.name}`);
+    console.log(`${r.level.padEnd(5)} ${r.id.padEnd(23)} ${r.name}`);
     console.log(`      ${r.detail}`);
   }
   console.log('─'.repeat(78));
   console.log(`合计：PASS ${summary.PASS || 0} / FAIL ${summary.FAIL || 0} / WARN ${summary.WARN || 0} / SKIP ${summary.SKIP || 0}`);
-  if (ctx.events.consoleErrors.length) {
-    console.log(`\nconsole.error ${ctx.events.consoleErrors.length} 条（前 5）：`);
-    for (const e of ctx.events.consoleErrors.slice(0, 5)) console.log(`  · ${String(e).slice(0, 160)}`);
+  if (shots.length) console.log(`截图：${shots.filter((s) => s.path).length}/${shots.length} 张 → ${opts.shot}`);
+  console.log(`复位：${resetNote}`);
+  if (finalEvents.consoleErrors.length) {
+    console.log(`\nconsole.error ${finalEvents.consoleErrors.length} 条（前 5）：`);
+    for (const e of finalEvents.consoleErrors.slice(0, 5)) console.log(`  · ${String(e).slice(0, 160)}`);
   }
   console.log(exitCode === 0 ? '\n结论：全部通过' : exitCode === 1 ? '\n结论：有 FAIL，未通过' : '\n结论：无 FAIL，但有 WARN/SKIP 未判定');
 }
