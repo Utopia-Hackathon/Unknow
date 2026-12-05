@@ -44,6 +44,11 @@ const documentedOnly = [];
 for (const s of stores) {
   const f = s.floor;
   if (!names[f]) { problems.push(`${s.id} ${s.name}：楼层 ${f} 无 names.json`); continue; }
+  const hasCoords = Number.isFinite(s.x) && Number.isFinite(s.z);
+  if (!hasCoords) {
+    documentedOnly.push(`${s.id} ${s.name}（${f}）：仅目录；${s.coordNote}`);
+    continue;
+  }
   const hit = matchStoreToBlock(s, names[f]);
   if (!hit) {
     if (documented(f, s.name)) documentedOnly.push(`${s.id} ${s.name}（${f}）：未录名，已写明原因`);

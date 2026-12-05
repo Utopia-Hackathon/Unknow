@@ -82,7 +82,9 @@ test('首屏推演可用：delta 是数值，不是「—」', () => {
 test('首屏事件全部可归到演示门店（不缺 storeId）', () => {
   // 必须传真实点位表：demoConfig() 会校验桌位挂的店是否在点位表里，
   // 传空表会让 t1/t4 的 storeId 被置空（那是防造假的设计，不是缺陷）。
-  const stores = JSON.parse(readFileSync(new URL('../data/stores.json', import.meta.url), 'utf8')).stores;
+  // #170：只取有坐标的契约点位；无坐标名录条目不参与排队演示
+  const stores = JSON.parse(readFileSync(new URL('../data/stores.json', import.meta.url), 'utf8')).stores
+    .filter((s) => Number.isFinite(s.x) && Number.isFinite(s.z));
   const root = new StubNode('div');
   const { events } = createDashboard({ root, stores }).getState();
   const arrivalEvents = events.filter((e) => ['queued', 'seated', 'lost'].includes(e.type));

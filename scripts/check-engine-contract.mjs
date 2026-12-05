@@ -104,8 +104,18 @@ pass('CREATE_WORLD', `导出 ${opt.factory}(config)`);
 // —— 3. 构造 world ——
 let world = null;
 const storeData = loadStoreData();
-const stores = storeData?.stores;
-if (stores) pass('STORES_SOURCE', `config.stores 取自 data/stores.json（${stores.length} 条）`);
+const publishedStores = storeData?.stores;
+const stores = publishedStores?.filter((store) =>
+  Number.isFinite(store.x)
+  && Number.isFinite(store.z)
+  && Number.isFinite(store.entrance?.x)
+  && Number.isFinite(store.entrance?.z));
+if (publishedStores) {
+  pass(
+    'STORES_SOURCE',
+    `config.stores 取自 data/stores.json（${publishedStores.length} 条收录 / ${stores.length} 个可导航点位）`,
+  );
+}
 else warn('STORES_SOURCE', 'data/stores.json 不存在，config.stores 用 2 条合成点位；D 接入真实数据后请重跑');
 
 // 点位几何硬判据（Issue #86 / A-08）：只在 --require（A 验收 / CI engine job）下跑。
@@ -113,7 +123,7 @@ else warn('STORES_SOURCE', 'data/stores.json 不存在，config.stores 用 2 条
 // 已知数据缺陷（s02 门口在背面、s10 距门脸 5.44m）在 store-geometry-check 里登记为 WARN，不静默放行。
 if (opt.require) {
   const { checkStoreGeometry } = await import('../src/engine/__tests__/store-geometry-check.mjs');
-  for (const r of checkStoreGeometry(storeData)) add(r.level, r.code, r.msg);
+  for (const r of checkStoreGeometry({ ...storeData, stores })) add(r.level, r.code, r.msg);
 }
 
 const contractConfig = {

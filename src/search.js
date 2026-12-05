@@ -10,17 +10,32 @@ export function searchStores(query, stores, catalogNoCoords = [], floors = []) {
 
   const floorName = (id) => floors.find((f) => f.id === id)?.name || id;
 
+  // 平面命名块以 blockId + 模型门脸候选导航，没有旧坐标系的 x/z；
+  // navigable 是 UI 注入的显式标记，不会把名录条目误判成可导。
+  const isNavigable = (s) => s?.navigable === true || (Number.isFinite(s?.x) && Number.isFinite(s?.z));
+
   const matches = stores.filter((s) => {
     const hay = [s.name, s.category || s.type || '', floorName(s.floor), s.floor]
       .join(' ').toLowerCase();
     return hay.includes(q);
   });
 
-  if (matches.length > 0) {
+  // 名录里「只供搜索、不进导航」的条目（x/z 为 null）不能算 found——
+  // found 表示可高亮 + 可走路，必须真的有点位。
+  const navigable = matches.filter(isNavigable);
+  if (navigable.length > 0) {
     return {
       status: 'found',
+      matches: navigable,
+      message: `找到 ${navigable.length} 家：${navigable.map((s) => s.name).join('、')}`,
+    };
+  }
+  if (matches.length > 0) {
+    const s0 = matches[0];
+    return {
+      status: 'noCoords',
       matches,
-      message: `找到 ${matches.length} 家：${matches.map((s) => s.name).join('、')}`,
+      message: `${s0.name}：${s0.coordNote || '暂无导航数据，仅支持搜索'}（数据待补）`,
     };
   }
 

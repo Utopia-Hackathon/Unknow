@@ -57,6 +57,17 @@ export function matchStoreToBlock(store, names, plan) {
   const sname = String(store?.name || '').trim();
   if (!sname) return null;
   const unitNo = String(store?.unitNo || '').trim().toUpperCase();
+  const blockId = String(store?.blockId || '').trim();
+  if (blockId && names?.[blockId]?.name?.trim()) {
+    return {
+      id: blockId,
+      name: String(names[blockId].name).trim(),
+      score: 5,
+      unitNo: names[blockId].unitNo || null,
+      ambiguous: false,
+      ties: [blockId],
+    };
+  }
   const hits = [];
   for (const [id, meta] of planShopBlocks(plan, names)) {
     const n = String(meta?.name || '').trim();

@@ -20,7 +20,9 @@ import {
 } from './building.js';
 
 const data = JSON.parse(readFileSync(new URL('../data/stores.json', import.meta.url), 'utf8'));
-const POINTS = data.stores;
+// #170：stores.json 现在也含「只供搜索、无坐标」的名录条目（x/z=null, coordNote 说明）。
+// 几何判据只针对**契约点位**（有坐标的那批），不要把名录条目拉进来判。
+const POINTS = data.stores.filter((s) => Number.isFinite(s.x) && Number.isFinite(s.z));
 registerPoints(POINTS); // 与 main.js 相同：先登记点位补板，再谈「站不站得住」
 
 // —— 数据层：层表与配准 ——

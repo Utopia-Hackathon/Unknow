@@ -77,6 +77,7 @@ let model = null;
 let viewMode = 'orbit';   // 'orbit' | 'firstPerson'
 let currentFloor = 'all';
 let stores = [];
+let allStores = [];   // 含「只供搜索、无坐标」的名录条目（#170）
 let searchableStores = [];
 let selectedStore = null;
 let loadSource = 'mock';
@@ -215,11 +216,20 @@ function applyLayout() {
 
 function applyShellCut() {
   if (!model) return;
-  if (shellCut && currentFloor !== 'all') {
-    model.setShellCut(currentFloor === 'f1' ? 0.01 : (model.floors.find((f) => f.id === currentFloor)?.y ?? 0));
-  } else {
+  if (currentFloor === 'all') {
     model.setShellCut(null);
+    return;
   }
+  const floorY = model.floors.find((f) => f.id === currentFloor)?.y ?? 0;
+  // 单层默认只保留墙到本层顶面，隐藏高层与塔楼；开启剖切后再把本层以上的墙全部裁掉。
+  model.setShellCut(shellCut ? floorY : floorY + FLOOR_H);
+}
+
+function ensureInteriorView() {
+  if (shellCut) return;
+  shellCut = true;
+  applyShellCut();
+  if (ui.cutBtn) ui.cutBtn.textContent = '关闭剖切';
 }
 
 function setFloor(floorId, { fromButton = true, preservePose = false } = {}) {
@@ -276,6 +286,8 @@ function setViewMode(mode, { preservePose = false } = {}) {
   viewMode = mode;
   if (mode === 'firstPerson') {
     orbit.enabled = false;
+    // 第一人称站在楼内；保留完整外壳只会看到内表面，必须先露出当前层。
+    ensureInteriorView();
     if (currentFloor === 'all') {
       currentFloor = model.floors[0].id;
       highlightFloorButton(currentFloor);
@@ -329,9 +341,8 @@ function updateFirstPerson(dt) {
 }
 
 // ── 搜索（点位数据来自 data/stores.json，与几何解耦）──────────
-// 新建模还没有店铺命名（D015 第二阶段），点位坐标也不能从旧判读系直接搬过来
-// （两套坐标系没有对应点，搬就是编坐标）。所以搜索在这里只做**定位到层 + 门店卡**，
-// 不生成 3D 路径；逐点导览仍在 /legacy.html。宁可比旧版少一个动作，也不假装能导。
+// 点位坐标不能从旧判读系直接搬过来（两套坐标系没有对应点，搬就是编坐标）。
+// 已命名且有平面门脸候选的店可以从模型内导航；仅收录店名但无坐标的条目只做搜索提示。
 const VERIFIED_LABEL = {
   observed: '现场核实',
   public: '位置示意（未现场核）',
@@ -342,6 +353,7 @@ function pickStore(s) {
   selectedStore = s;
   if (guide?.isAnimating()) { stopGuide(); return; }
   guide?.cancel();
+  ensureInteriorView();
   const known = model.floors.some((f) => f.id === s.floor);
   const floorName = model.floors.find((f) => f.id === s.floor)?.id?.toUpperCase() || s.floor;
   // #147 路 B：先尝试在新平面上落门口并跳过去；落不了如实标「数据待补」，不硬搬 stores 示意坐标。
@@ -387,7 +399,7 @@ function showResult(result) {
     else setMessage(result.message);
   } else if (result.status === 'noCoords') {
     const c = result.matches[0];
-    setMessage(`<strong>数据待补</strong><br/>${c.note}<br/><span class="dim">来源：${c.source}；未虚构点位坐标</span>`);
+    setMessage(`<strong>数据待补</strong><br/>${c.coordNote || c.note}<br/><span class="dim">来源：${c.source || '楼层导览牌'}；未虚构点位坐标</span>`);
     const row = document.createElement('div');
     row.className = 'result-empty dim';
     row.textContent = `${c.name} · 数据待补（未虚构坐标）`;
@@ -411,6 +423,7 @@ function stopGuide() {
 
 function startPhysicalRoute(manual = false) {
   if (guide?.isAnimating()) { stopGuide(); return; }
+  ensureInteriorView();
   const result = guide?.fromEntrance(selectedStore, { manual });
   if (!result?.ok) {
     setMessage(`<strong>路线待核</strong><br/><span class="dim">${result?.reason || '导览未就绪'}</span>`);
@@ -430,22 +443,26 @@ function bindUI() {
   ui.manualRouteBtn?.addEventListener('click', () => startPhysicalRoute(true));
   ui.escalatorBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
+    ensureInteriorView();
     const result = guide?.previewEscalator(currentFloor);
     if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
   });
   ui.escalatorFromFirstBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
+    ensureInteriorView();
     const result = guide?.previewEscalator('f1', { startOnFirst: true, store: selectedStore });
     if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
   });
   ui.adjacentEscalatorBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
+    ensureInteriorView();
     const result = guide?.previewEscalator('f1', { startOnFirst: true, adjacentOnly: true });
     if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
   });
   ui.walkPreviewBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     if (!selectedStore) { setMessage('请先搜索并选择目标店铺'); return; }
+    ensureInteriorView();
     guide.cancel();
     const from = viewMode === 'firstPerson' && currentFloor === selectedStore.floor ?
       { x: camera.position.x, z: camera.position.z } : null;
@@ -455,6 +472,7 @@ function bindUI() {
   ui.previewRouteBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     guide?.cancel();
+    ensureInteriorView();
     const r = guide?.previewFromCorridor();
     if (r?.ok) {
       setMessage(`<strong>楼层巡览（示意）</strong>：从 1F 主走廊南缘浏览楼层布局<br/>`
@@ -518,9 +536,11 @@ async function init() {
   // 点位表：看板与搜索共用。缺失时 loadStores 回退占位数据并把 source 带出来，
   // 界面按 source 提示，不把示意值说成实测（A09/A10 口径）。
   const loaded = await loadStores();
-  stores = loaded.stores;
+  allStores = loaded.stores;
+  // 几何/看板只吃有坐标的点位；无坐标的名录条目（coordNote 说明）只给搜索用（#170）
+  stores = allStores.filter((s) => Number.isFinite(s.x) && Number.isFinite(s.z));
   loadSource = loaded.source;
-  searchableStores = [...stores];
+  searchableStores = [...allStores];
   for (const { floor, plan } of plans) {
     const names = namesByFloor[floor]?.blocks;
     const covered = new Set(stores.filter((store) => store.floor === floor).flatMap((store) => {
@@ -530,7 +550,9 @@ async function init() {
     const added = new Set();
     for (const [blockId, block] of planShopBlocks(plan, names)) {
       if (covered.has(blockId) || added.has(block.name)) continue;
-      searchableStores.push({ id: `${floor}:${blockId}`, name: block.name, floor });
+      // 平面命名块有可解析的门脸候选，不伪造 x/z；用显式 navigable 标记让搜索
+      // 与「仅目录、无坐标」区分开。
+      searchableStores.push({ id: `${floor}:${blockId}`, blockId, name: block.name, floor, navigable: true });
       added.add(block.name);
     }
   }
