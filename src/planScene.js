@@ -19,6 +19,7 @@ import { towerFootprints, massingTopY } from './massing.js';
 import { addTowerFacade, buildPodiumFacade } from './planFacade.js';
 import { buildF8Sample } from './planF8Sample.js';
 import { addBoxes } from './planMesh.js';
+import { buildFloorStorefronts } from './planStorefronts.js';
 
 export const FLOOR_H = 4;
 export const SLAB_T = 0.3;
@@ -325,6 +326,24 @@ export function buildPlanFloors(plans, { align = null } = {}) {
         fg.add(sample.group);
         floorModel.overhead = sample.overhead;
         floorModel.setLandingOpening = sample.setLandingOpening;
+      }
+    } else {
+      const storefronts = buildFloorStorefronts({
+        floor,
+        blocks,
+        names,
+        ground: y + SLAB_T,
+        toWorld: ([px, py]) => [px + dx, -py - dz],
+        canWalk: (x, z, margin) => isWalkable({ floors }, floor, x, z, margin),
+      });
+      if (storefronts) {
+        fg.add(storefronts.group);
+        floorModel.storefronts = {
+          targetCount: storefronts.group.userData.targetCount,
+          namedCount: storefronts.selection.shops.length,
+          visibleCount: storefronts.group.userData.frontages.length,
+          photoCount: storefronts.group.userData.photoFrontages.length,
+        };
       }
     }
   });
