@@ -702,6 +702,13 @@ async function init() {
   window.__scene3d = { model, scene, camera, setFloor, setViewMode, planToWorld, floorBaseY };
   window.__guide = guide;
   window.__perf = perf;
+  // 楼板基准面（本层地面 y）。legacy 的 floorView.getFloorTop 返回 level.y + 半板厚，
+  // 新页取 floorBaseY(index)，两者差 0.15m，对 A13-3「眼高 +1.6m 看墙板交接」无影响。
+  const floorTopOf = (floorId) => {
+    const i = model.floors.findIndex((f) => f.id === floorId);
+    return i < 0 ? null : floorBaseY(i);
+  };
+
   // 与旧页 __view 对齐的只读探针接口（新页导览取证用）：不暴露写操作。
   window.__view = {
     // 只读引用：A13 取证脚本要遍历场景 / 直接摆相机，与 legacy 页 main.js 的 __view 同名同义。
@@ -720,11 +727,21 @@ async function init() {
       orbit.target.set(t[0], t[1], t[2]);
       orbit.update();
     },
-    // 楼板基准面（本层地面 y）。legacy 的 floorView.getFloorTop 返回 level.y + 半板厚，
-    // 新页取 floorBaseY(index)，两者差 0.15m，对 A13-3「眼高 +1.6m 看墙板交接」无影响。
-    floorTop: (floorId) => {
-      const i = model.floors.findIndex((f) => f.id === floorId);
-      return i < 0 ? null : floorBaseY(i);
+    // 楼板基准面（本层地面 y），见上方 floorTopOf 的语义说明。
+    floorTop: floorTopOf,
+    // legacy `__view.floorView` 兼容垫片（队长 12-06 拍板补，见 #167 收尾记录）。
+    // 旧探针 / 取证脚本按 legacy 名字调 floorView.setFloor / getFloorTop / getFloor，
+    // 新页没有独立的楼层视图模块，这里把三者映射到本页同义实现：
+    //   setFloor    → setFloor(id)，与 __scene3d.setFloor 同一入口（默认 fromButton=true）
+    //   getFloor    → currentFloor
+    //   getFloorTop → floorTopOf，即 __view.floorTop（与 legacy 差 0.15m 半板厚）
+    // compat 标记用来区分「真 legacy 楼层视图模块」与「本页别名」：
+    // capture-a13-views.mjs 的页面类型探测据此不会把新页误标成 legacy。
+    floorView: {
+      compat: 'plan',
+      setFloor: (id) => setFloor(id),
+      getFloor: () => currentFloor,
+      getFloorTop: (floorId) => floorTopOf(floorId),
     },
   };
 }
