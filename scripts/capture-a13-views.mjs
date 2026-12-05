@@ -155,9 +155,10 @@ async function main() {
     process.exit(2);
   }
 
-  // 两页适配：legacy 有 __view.floorView（旧楼层视图模块），新页走 __scene3d.setFloor / __view.getFloor。
-  // 由页面能力决定，不靠 URL 判断——这样 --url 传哪个都能跑。
-  const pageKind = await evaluate(`window.__view.floorView ? 'legacy' : 'plan'`);
+  // 两页适配：legacy 有 __sceneReport，新页有 __scene3d。
+  // 注意不能再用 `__view.floorView` 判：新页补了 floorView 兼容垫片（带 compat:'plan'），
+  // 只看存不存在会把新页误标成 legacy。
+  const pageKind = await evaluate(`window.__sceneReport && !window.__scene3d ? 'legacy' : 'plan'`);
   console.log(`[info] 页面类型：${pageKind}`);
   const setFloor = (id) => evaluate(`(() => {
     const v = window.__view;
