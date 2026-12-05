@@ -710,6 +710,14 @@ async function init() {
       t: [orbit.target.x, orbit.target.y, orbit.target.z],
     }),
     getAnimating: () => !!guide?.isAnimating?.(),
+    // 固定机位：A13 取证（scripts/capture-a13-views.mjs）靠它复现同一张图。
+    // 与 legacy 页 main.js 的同名钩子同语义：只读引用 + 摆相机，不参与业务逻辑。
+    // 没有它，取证脚本只能拖拽凑机位，拍不出「改前/改后同机位」。
+    setPose: (p, t) => {
+      camera.position.set(p[0], p[1], p[2]);
+      orbit.target.set(t[0], t[1], t[2]);
+      orbit.update();
+    },
   };
 }
 
