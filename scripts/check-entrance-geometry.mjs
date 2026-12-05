@@ -133,14 +133,14 @@ for (const c of CASES) {
   if (c.id === 's02') {
     if (block && block.gapToEntrance > 4) {
       verdict = '证据不足（无法用 plan 门点证明 entrance 方向错）';
-      reason = `b011 门点变换后距 entrance ${block.gapToEntrance}m（>4m），但 b011 的 plan 门点在世界 [${block.doorWorld.map(v=>v.toFixed(2)).join(',')}]，与 stores 的「中庭东南侧」方位描述不一致；最近门点 ${nearest.unit} 距 entrance ${nearest.d.toFixed(2)}m。不能仅凭 plan 示意坐标判定 entrance 落在背面——门头照 s02-taier.webp 证明门头存在且朝向正面，但没有平面参照物，无法反推米制朝向。维持 #142 的 WARN，等现场实测核方向。`;
+      reason = `b011 门点变换后距 entrance ${block.gapToEntrance}m（>4m），但 b011 的 plan 门点在世界 [${block.doorWorld.map(v=>v.toFixed(2)).join(',')}]，与 stores 的「中庭东南侧」方位描述不一致；最近门点 ${nearest.unit} 距 entrance ${nearest.d.toFixed(2)}m。不能仅凭 plan 示意坐标判定真实门口方向——门头照 s02-taier.webp 证明门头存在且朝向正面，但没有平面参照物，无法反推米制朝向。当前 Demo 的 entrance 已按模型门脸另行校正；现场真值仍待核。`;
     } else {
       verdict = '证据不足（plan 门点与 entrance 距离未超阈值，但无法证明朝向）';
       reason = 'plan 门点与 entrance 接近，但缺米制朝向证据；维持待核。';
     }
   } else {
     verdict = '证据不足（无 CGV 对应的 plan block，不可判数据错）';
-    reason = `f6 plan 无 CGV 对应的大铺 block（最近门点 ${nearest.unit} 的 block 面积仅约 6.5㎡，而 CGV 是 10×14m 大进深铺）；照片 s10-cgv.webp 只证门头存在、无平面参照。无法离线确认 5.44m 是数据错还是大铺门在侧面的合理情形，维持 #142 WARN。建议现场补「CGV 门头 + 邻近电梯厅/扶梯同框」照再判。`;
+    reason = `f6 plan 无 CGV 对应的大铺 block（最近门点 ${nearest.unit} 的 block 面积仅约 6.5㎡，而 CGV 是 10×14m 大进深铺）；照片 s10-cgv.webp 只证门头存在、无平面参照。无法离线确认真实门口在正面还是侧面。当前 Demo 的 entrance 已按模型门脸另行校正；现场真值仍待核，建议补「CGV 门头 + 邻近电梯厅/扶梯同框」照再判。`;
   }
 
   results.push({ id: c.id, floor: c.floor, entrance, cal, calStr, nearest, block, verdict, reason, photo: c.id === 's02' ? 's02-taier.webp' : 's10-cgv.webp' });
@@ -164,5 +164,5 @@ if (jsonMode) {
     console.log(`结论: ${r.verdict}`);
     console.log(`依据: ${r.reason}`);
   }
-  console.log('\n[OK] 几何读数输出完成（结论均为「证据不足」，未改 stores.json）');
+  console.log('\n[OK] 几何读数输出完成（现场真值仍为「证据不足」；模型 entrance 已另行校正）');
 }

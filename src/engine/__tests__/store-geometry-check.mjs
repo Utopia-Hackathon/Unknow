@@ -28,10 +28,9 @@ const MAX_FACE_GAP = 4;     // CONTRACTS §二：entrance 与几何门脸相差 
 const PATCH_REACH = 6;
 
 // key = store id。新增条目必须写清依据，否则就是把缺陷藏进白名单。
-export const KNOWN_ENTRANCE_DEFECTS = {
-  s02: 'entrance 落在门脸背侧：方向与几何门脸相反，待现场核',
-  s10: 'entrance 距几何门脸 > 4m：CGV 大进深铺位，待现场核门口位置',
-};
+// #142 的 s02/s10 已按当前 Demo 模型门脸校正；现场米制真值仍待核，
+// 但不再以白名单绕过模型几何门禁。后续新增条目同样必须带可复核依据。
+export const KNOWN_ENTRANCE_DEFECTS = Object.freeze({});
 
 const fmt = (n) => (Number.isFinite(n) ? n.toFixed(2) : '—');
 

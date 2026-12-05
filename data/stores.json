@@ -79,15 +79,15 @@
       "x": 15.0,
       "z": 0.0,
       "entrance": {
-        "x": 13.54,
-        "z": -0.65
+        "x": 15.0,
+        "z": 3.25
       },
       "verified": "public",
       "source": "E28（L809A）+ E29",
       "storefront": "",
-      "note": "导览牌位于中庭东南侧；无门头照，11-29 补拍；位置示意",
+      "note": "导览牌位于中庭东南侧；entrance 已按当前 Demo 模型铺位门脸校正到门外 1.5m，现场米制朝向仍待核；位置示意",
       "unitNo": "L809A",
-      "coordinateBasis": "导览牌中庭东南侧方位判读 + 中庭基准；坐标为示意值，待现场实测"
+      "coordinateBasis": "点位来自导览牌中庭东南侧方位判读；entrance 按当前模型铺位几何校正，非现场实测"
     },
     {
       "id": "s03",
@@ -223,15 +223,15 @@
       "x": -13.0,
       "z": 0.0,
       "entrance": {
-        "x": -11.43,
-        "z": -0.33
+        "x": -4.5,
+        "z": 0.0
       },
       "verified": "public",
       "source": "E29（Trip.com 楼层分布：CGV 6F）",
       "storefront": "",
-      "note": "6F 西侧整片，非餐饮；无门头照，走文字招牌降级；位置示意",
+      "note": "6F 西侧整片，非餐饮；entrance 已按当前 Demo 模型铺位门脸校正到门外 1.5m，现场米制朝向仍待核；位置示意",
       "unitNo": "待补",
-      "coordinateBasis": "6F 西侧整片，无铺位号；坐标为示意值"
+      "coordinateBasis": "点位来自 6F 西侧整片方位判读；entrance 按当前模型铺位几何校正，非现场实测"
     },
     {
       "id": "s11",
