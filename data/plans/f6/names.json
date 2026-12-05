@@ -153,10 +153,11 @@
       "note": ""
     },
     "b012": {
-      "name": null,
+      "name": "JAKET",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "",
+      "unitNo": "L624"
     },
     "b013": {
       "name": null,

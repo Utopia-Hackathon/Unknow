@@ -129,10 +129,11 @@
       "note": ""
     },
     "b008": {
-      "name": null,
+      "name": "ECCO",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "",
+      "unitNo": "L208"
     },
     "b009": {
       "name": null,

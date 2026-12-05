@@ -147,10 +147,11 @@
       "note": ""
     },
     "b005": {
-      "name": null,
+      "name": "Under Armour",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "",
+      "unitNo": "L519"
     },
     "b006": {
       "name": null,
