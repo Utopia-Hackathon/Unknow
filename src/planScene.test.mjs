@@ -7,6 +7,7 @@ import { Box3 } from 'three';
 import {
   FLOOR_H, SLAB_T, SHOP_H, WALL_T, EYE_H, floorBaseY, planToWorld,
   buildPlanFloors, convexHull, pointInPolygon, isWalkable, startPointOf, smoothPolygon, setPlanLayout,
+  firstPersonPoseOf,
 } from './planScene.js';
 
 test('尺寸契约: 店铺顶面 = 上一层楼板底面（不留缝不重叠）', () => {
@@ -63,6 +64,26 @@ test('起步点: 质心落在店铺里时，能退到可走点', () => {
   assert.ok(Math.hypot(x, z) > 2, '应避开正中的店铺');
 });
 
+test('第一人称起步: 可站，并面向本层主中庭而不是实体墙', () => {
+  const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+  const { floors: align } = read('../data/plans/CALIBRATION.json');
+  const plans = ['f7', 'f8'].map((floor) => ({ floor, plan: read(`../data/plans/${floor}/plan.json`) }));
+  const model = buildPlanFloors(plans, { align });
+  const pose = firstPersonPoseOf(model, 'f8');
+  assert.ok(pose);
+  assert.equal(isWalkable(model, 'f8', pose.x, pose.z, 0.42), true);
+  assert.match(pose.source, /start:w001|atrium-rim:w001/);
+  const f = model.floors.find(({ id }) => id === 'f8');
+  const atrium = f.atriums.find(({ id }) => id === 'w001');
+  const center = atrium.poly.reduce((sum, [x, z]) => ({
+    x: sum.x + x / atrium.poly.length,
+    z: sum.z + z / atrium.poly.length,
+  }), { x: 0, z: 0 });
+  assert.ok((pose.lookAt.x - pose.x) * (center.x - pose.x) +
+    (pose.lookAt.z - pose.z) * (center.z - pose.z) > 0);
+  assert.ok(Math.hypot(pose.lookAt.x - pose.x, pose.lookAt.z - pose.z) > 2);
+});
+
 test('分层可见性: 展示某层时只显示该层，第一人称才开天花板', () => {
   const mk = (id, y) => ({ id, index: y, y, group: { visible: false }, ceiling: { visible: false }, units: [], hull: [] });
   const model = { floors: [mk('f1', 0), mk('f2', 4), mk('f3', 8)] };
@@ -96,7 +117,38 @@ test('精修幕墙随裁层收起，塔楼挂件遵守取景高度', () => {
   assert.equal(model.massing.visible, true);
 });
 
-test('8F 样板定位到 w001 和两间沿线铺位，走廊与洞口判定不变', () => {
+test('屋顶边缘与不对称裙房轮廓重合，不沿 Z 轴镜像', () => {
+  const block = { id: 's1', kind: 'unit', outer: [[-12, -4], [12, -4], [12, 16], [-12, 16]] };
+  const model = buildPlanFloors([{ floor: 'f1', plan: { blocks: [block] } }]);
+  const roof = model.shell.children.find((mesh) => mesh.userData.kind === 'plan-roof');
+  const position = roof.geometry.attributes.position;
+  for (const [x, z] of model.hull) {
+    let found = false;
+    for (let i = 0; i < position.count; i++) {
+      if (Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 1e-5) found = true;
+    }
+    assert.ok(found, `屋顶缺少轮廓顶点 (${x}, ${z})`);
+  }
+});
+
+test('跨两层扶梯在中间层也显示，逐层扶梯不显示在无关楼层', () => {
+  const block = { id: 's1', kind: 'unit', outer: [[-12, -12], [12, -12], [12, 12], [-12, 12]] };
+  const model = buildPlanFloors(['f4', 'f5', 'f6', 'f7', 'f8'].map((floor) => ({ floor, plan: { blocks: [block] } })));
+  const flying = { userData: { floors: ['f6', 'f8'] }, visible: false };
+  const regular = { userData: { floors: ['f4', 'f5'] }, visible: false };
+  model.escalatorMeshes = [flying, regular];
+  setPlanLayout(model, 'f7', { firstPerson: true });
+  assert.equal(flying.visible, true);
+  assert.equal(regular.visible, false);
+  setPlanLayout(model, 'f5');
+  assert.equal(flying.visible, false);
+  assert.equal(regular.visible, true);
+  setPlanLayout(model, null, { all: true });
+  assert.equal(flying.visible, true);
+  assert.equal(regular.visible, true);
+});
+
+test('8F 样板定位到 w001 和已命名铺位，走廊与洞口判定不变', () => {
   const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
   const plan = read('../data/plans/f8/plan.json');
   const { floors: align } = read('../data/plans/CALIBRATION.json');
@@ -105,7 +157,9 @@ test('8F 样板定位到 w001 和两间沿线铺位，走廊与洞口判定不�
   const floor = model.floors[1];
   const sample = floor.group.children.find((child) => child.userData.kind === 'plan-f8-sample');
   assert.equal(sample.userData.atrium, 'w001');
-  assert.deepEqual(sample.userData.frontages, ['b011', 'b003']);
+  for (const id of ['b011', 'b003', 'b004', 'b010']) assert.ok(sample.userData.frontages.includes(id));
+  assert.ok(sample.userData.frontages.length >= 15,
+    `已命名 8F 店铺应批量生成文字门面，实际 ${sample.userData.frontages.length}`);
   assert.ok(sample.children.some((mesh) => mesh.userData.kind === 'plan-f8-railing-glass' && mesh.count > 0));
   assert.ok(floor.overhead.children.some((mesh) => mesh.userData.kind === 'plan-f8-light-strip' && mesh.count > 0));
   assert.equal(isWalkable(model, 'f8', 8, 6, 0.4), true);

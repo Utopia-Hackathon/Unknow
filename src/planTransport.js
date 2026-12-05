@@ -98,10 +98,12 @@ export function createPlanTransport(model, align = {}, data = {}) {
   const transfers = entries('transfers').map((entry) => transferFor(model, align, entry)).filter(Boolean);
   const previews = (model.escalatorPreviews || []).map((entry) => transferFor(model, align, entry, true)).filter(Boolean);
 
-  function nearby(floor, position) {
-    return transfers.filter(({ from }) => from.floor === floor &&
-      Math.hypot(position.x - from.x, position.z - from.z) <= 1.25 &&
-      canWalkSegment(model, floor, position, from));
+  function nearby(floor, position, { preview = false } = {}) {
+    const distance = ({ from }) => Math.hypot(position.x - from.x, position.z - from.z);
+    return (preview ? previews : transfers)
+      .filter((entry) => entry.from.floor === floor && distance(entry) <= 1.25 &&
+        canWalkSegment(model, floor, position, entry.from))
+      .sort((a, b) => distance(a) - distance(b));
   }
 
   function routeWith(from, to, allowed) {

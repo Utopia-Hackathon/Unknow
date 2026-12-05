@@ -11,7 +11,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { buildScene } from './scene.js';
 import {
-  buildPlanFloors, setPlanLayout, startPointOf, planToWorld,
+  buildPlanFloors, setPlanLayout, firstPersonPoseOf, planToWorld,
   FLOOR_H, SLAB_T, EYE_H, floorBaseY,
 } from './planScene.js';
 // 看板与搜索（数据联动 / 决策闭环）：页面换成新建模后这两个入口一度只剩 /legacy.html，
@@ -31,6 +31,7 @@ import navigation from '../data/plans/NAVIGATION.json';
 import { addPlanEscalators } from './planEscalators.js';
 
 const canvas = document.getElementById('scene');
+canvas.tabIndex = 0;
 const ui = {
   floorBar: document.getElementById('floor-bar'),
   viewBtn: document.getElementById('view-btn'),
@@ -47,6 +48,8 @@ const ui = {
   escalatorBtn: document.getElementById('escalator-btn'),
   escalatorFromFirstBtn: document.getElementById('escalator-first-btn'),
   adjacentEscalatorBtn: document.getElementById('escalator-adjacent-btn'),
+  findEscalatorBtn: document.getElementById('find-escalator-btn'),
+  recenterBtn: document.getElementById('recenter-btn'),
   cutBtn: document.getElementById('cut-btn'),
 };
 
@@ -86,6 +89,8 @@ let guide = null;
 let namesByFloor = {};
 let shellCut = false;     // 剖切开关：true 时收起外壳，露出室内
 const keys = new Set();
+let dragLook = null;
+let suppressLockClick = false;
 
 // 帧率监控（Issue #19 / E-03）：答辩画面不显示调试 HUD，?debug=1 才开；
 // check-fps.mjs 通过 window.__perf.dump() 取读数。降档只降像素比，不改交互。
@@ -117,6 +122,25 @@ function setMessage(html) {
 
 // 导览路径可视化：细线 + 节点球，挂在 scene 上，动画结束即清理。
 let guideOverlay = null;
+const transferHint = document.createElement('div');
+transferHint.setAttribute('aria-live', 'polite');
+Object.assign(transferHint.style, { position: 'absolute', left: '50%', bottom: '24px', transform: 'translateX(-50%)',
+  padding: '8px 14px', background: 'rgba(15,23,42,.92)', border: '1px solid #38bdf8', borderRadius: '8px',
+  color: '#e2e8f0', pointerEvents: 'none', display: 'none' });
+document.body.appendChild(transferHint);
+let hintFloor = null;
+let hintCountdown = 0;
+function updateTransferHint(dt, animating) {
+  hintCountdown -= dt;
+  if (hintCountdown > 0) return;
+  hintCountdown = 0.2;
+  const next = viewMode === 'firstPerson' && currentFloor !== 'all' && !animating
+    ? guide?.nearbyTransferFloor?.(currentFloor, { x: camera.position.x, z: camera.position.z }) ?? null : null;
+  if (next === hintFloor) return;
+  hintFloor = next;
+  transferHint.textContent = next ? `按 E 乘扶梯至 ${next.toUpperCase()}（模型示意）` : '';
+  transferHint.style.display = next ? 'block' : 'none';
+}
 function clearGuidePath() {
   if (!guideOverlay) return;
   scene.remove(guideOverlay);
@@ -233,6 +257,10 @@ function ensureInteriorView() {
 }
 
 function setFloor(floorId, { fromButton = true, preservePose = false } = {}) {
+  // “全部”是楼体总览，不是可以行走的楼层；回到总览后再次进入第一人称会落在 1F。
+  if (floorId === 'all' && viewMode === 'firstPerson' && fromButton) {
+    setViewMode('orbit');
+  }
   currentFloor = floorId;
   guide?.setVisibleFloor?.(floorId);
   applyLayout();
@@ -277,9 +305,11 @@ function renderFloorBar() {
 function placeFirstPerson(floorId) {
   const f = model.floors.find((it) => it.id === floorId);
   if (!f) return;
-  const [x, z] = startPointOf(model, floorId);
-  camera.position.set(x, f.y + SLAB_T + EYE_H, z);
-  camera.lookAt(x, f.y + SLAB_T + EYE_H, z - 6);
+  const pose = firstPersonPoseOf(model, floorId);
+  if (!pose) return;
+  camera.position.set(pose.x, f.y + SLAB_T + EYE_H, pose.z);
+  camera.lookAt(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+  orbit.target.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
 }
 
 function setViewMode(mode, { preservePose = false } = {}) {
@@ -290,12 +320,13 @@ function setViewMode(mode, { preservePose = false } = {}) {
     ensureInteriorView();
     if (currentFloor === 'all') {
       currentFloor = model.floors[0].id;
+      guide?.setVisibleFloor?.(currentFloor);
       highlightFloorButton(currentFloor);
     }
     applyLayout();
     if (!preservePose) placeFirstPerson(currentFloor);
     ui.viewBtn.textContent = '切换到总览';
-    setMessage('第一人称：<strong>点击画面</strong>锁定鼠标，WASD 走动，Esc 退出');
+    setMessage('第一人称：<strong>左拖转头</strong>，WASD / 方向键走动，E 乘梯；Esc 返回总览');
   } else {
     pointer.unlock();
     orbit.enabled = true;
@@ -319,10 +350,10 @@ function updateFirstPerson(dt) {
   forward.normalize();
   const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
   const move = new THREE.Vector3();
-  if (keys.has('KeyW')) move.add(forward);
-  if (keys.has('KeyS')) move.sub(forward);
-  if (keys.has('KeyD')) move.add(right);
-  if (keys.has('KeyA')) move.sub(right);
+  if (keys.has('KeyW') || keys.has('ArrowUp')) move.add(forward);
+  if (keys.has('KeyS') || keys.has('ArrowDown')) move.sub(forward);
+  if (keys.has('KeyD') || keys.has('ArrowRight')) move.add(right);
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) move.sub(right);
   if (move.lengthSq() === 0) return;
   move.normalize().multiplyScalar(speed);
 
@@ -360,10 +391,11 @@ function pickStore(s) {
   if (guide) {
     const r = guide.flyToStore(s);
     if (r.ok) {
+      const preview = r.frontage ? '门面样板 · 模型位置待现场核对' :
+        `店门预览 · 模型门口点来自平面数据${r.target?.snapped ? `（吸附 ${r.target.snapped.toFixed(2)}m）` : ''}`;
       setMessage(
         `<strong>${s.name}</strong><br/>${floorName} · ${s.category || ''}<br/>`
-        + `<span class="dim">店门预览 · 模型门口点来自平面数据${r.target?.snapped
-          ? `（吸附 ${r.target.snapped.toFixed(2)}m）` : ''}</span>`
+        + `<span class="dim">${preview}</span>`
       );
       return;
     }
@@ -459,6 +491,23 @@ function bindUI() {
     const result = guide?.previewEscalator('f1', { startOnFirst: true, adjacentOnly: true });
     if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
   });
+  ui.findEscalatorBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) { stopGuide(); return; }
+    if (viewMode !== 'firstPerson' || currentFloor === 'all') {
+      setMessage('请先切到第一人称，再找本层扶梯');
+      return;
+    }
+    const result = guide?.walkToEscalator?.(currentFloor, { x: camera.position.x, z: camera.position.z });
+    if (!result?.ok) setMessage(result?.reason || '本层扶梯路线待核');
+  });
+  ui.recenterBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) stopGuide();
+    guide?.cancel();
+    keys.clear();
+    if (viewMode !== 'firstPerson') setViewMode('firstPerson');
+    else placeFirstPerson(currentFloor === 'all' ? 'f1' : currentFloor);
+    setMessage(`已回到 <strong>${currentFloor === 'all' ? 'F1' : currentFloor.toUpperCase()}</strong> 中庭机位；左拖转头，WASD / 方向键走动`);
+  });
   ui.walkPreviewBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     if (!selectedStore) { setMessage('请先搜索并选择目标店铺'); return; }
@@ -490,21 +539,53 @@ function bindUI() {
   ui.searchBtn?.addEventListener('click', doSearch);
   ui.searchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
   ui.dashBtn?.addEventListener('click', () => dashboard?.open());
+  // 拖动看周围也能工作，包含禁止 pointer lock 的内嵌浏览器。
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || viewMode !== 'firstPerson' || pointer.isLocked || guide?.isAnimating()) return;
+    dragLook = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0 };
+    canvas.setPointerCapture?.(event.pointerId);
+    canvas.focus();
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!dragLook || dragLook.id !== event.pointerId || pointer.isLocked) return;
+    const dx = event.clientX - dragLook.x;
+    const dy = event.clientY - dragLook.y;
+    dragLook.x = event.clientX;
+    dragLook.y = event.clientY;
+    dragLook.distance += Math.hypot(dx, dy);
+    const rotation = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+    rotation.y -= dx * 0.002;
+    rotation.x = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, rotation.x - dy * 0.002));
+    camera.quaternion.setFromEuler(rotation);
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (dragLook?.id !== event.pointerId) return;
+    suppressLockClick = dragLook.distance > 3;
+    dragLook = null;
+  });
+  canvas.addEventListener('pointercancel', () => { dragLook = null; });
   canvas.addEventListener('click', () => {
     // 导览进行中：点画面 = 中断导览、交还控制（不然用户想自己看却被镜头拽着走）
     if (guide?.isAnimating()) { stopGuide(); return; }
+    if (suppressLockClick) { suppressLockClick = false; return; }
     if (viewMode === 'firstPerson' && !pointer.isLocked) pointer.lock();
   });
+  // Pointer lock may be unavailable in embedded browsers. Losing it must not
+  // silently eject the user from first person; drag-look remains available.
   pointer.addEventListener('unlock', () => {
-    if (viewMode === 'firstPerson' && !guide?.isAnimating()) {
-      guide?.cancel();
-      setViewMode('orbit');
-    }
+    dragLook = null;
+    keys.clear();
+    canvas.focus();
   });
   window.addEventListener('keydown', (e) => {
     if (e.target?.matches?.('input, textarea, select')) return;
     if (e.code === 'KeyE' && viewMode === 'firstPerson' && !e.repeat) {
-      guide?.boardNearby(currentFloor, { x: camera.position.x, z: camera.position.z });
+      const boarded = guide?.boardNearby(currentFloor, { x: camera.position.x, z: camera.position.z });
+      if (boarded) {
+        keys.clear();
+        if (pointer.isLocked) pointer.unlock();
+        canvas.focus();
+      }
     }
     keys.add(e.code);
     if (e.key === 'Escape') {
@@ -521,6 +602,7 @@ function bindUI() {
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
+  window.addEventListener('blur', () => keys.clear());
 }
 
 async function init() {
@@ -607,6 +689,7 @@ async function init() {
     const dt = Math.min(clock.getDelta(), 0.05);
     perf.frame(ts);
     const animating = guide?.update(dt) || false;
+    updateTransferHint(dt, animating);
     if (wasAnimating && !animating && ui.entranceBtn) ui.entranceBtn.textContent = '从 1F 出发';
     wasAnimating = animating;
     if (!animating) updateFirstPerson(dt); // 导览接管相机时不跑 WASD，避免打架
