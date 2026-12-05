@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { existsSync, cpSync, readdirSync } from 'node:fs';
+import { existsSync, cpSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const STORES_JSON = resolve(process.cwd(), 'data/stores.json');
@@ -24,6 +24,60 @@ function listFieldTextures() {
     } catch { /* 目录不可读就当没有 */ }
   }
   return out.sort();
+}
+
+// Demo-only single-file build for restricted embedded browsers. Some in-app
+// browsers block local fetch() even for file:// siblings; bundle the small
+// JSON contracts into the page so the model is still visible there.
+function inlinePlanData() {
+  return {
+    name: 'inline-plan-data',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const data = {};
+        const rootDir = resolve(process.cwd(), 'data/plans');
+        const calibration = resolve(rootDir, 'CALIBRATION.json');
+        if (existsSync(calibration)) {
+          data.CALIBRATION = JSON.parse(readFileSync(calibration, 'utf8'));
+        }
+        for (let floor = 1; floor <= 8; floor++) {
+          const id = `f${floor}`;
+          const base = resolve(rootDir, id);
+          const planFile = resolve(base, 'plan.json');
+          const namesFile = resolve(base, 'names.json');
+          if (!existsSync(planFile)) continue;
+          data[id] = { plan: JSON.parse(readFileSync(planFile, 'utf8')) };
+          if (existsSync(namesFile)) data[id].names = JSON.parse(readFileSync(namesFile, 'utf8'));
+        }
+        const payload = JSON.stringify(data).replace(/</g, '\\u003c');
+        return html.replace(
+          '</body>',
+          `<script id="inline-plan-data" type="application/json">${payload}</script></body>`,
+        );
+      },
+    },
+  };
+}
+
+function inlineStoresData() {
+  return {
+    name: 'inline-stores-data',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const file = resolve(process.cwd(), 'data/stores.json');
+        if (!existsSync(file)) return html;
+        const payload = JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))).replace(/</g, '\\u003c');
+        return html.replace(
+          '</body>',
+          `<script id="inline-stores-data" type="application/json">${payload}</script></body>`,
+        );
+      },
+    },
+  };
 }
 
 // B-01 的 data/stores.json 在项目根目录、不在 public/ 下，
@@ -53,7 +107,7 @@ export default defineConfig({
     __HAS_STORES_DATA__: JSON.stringify(existsSync(STORES_JSON)),
     __FIELD_TEXTURE_FILES__: JSON.stringify(listFieldTextures()),
   },
-  plugins: [copyDataDir()],
+  plugins: [copyDataDir(), inlinePlanData(), inlineStoresData()],
   build: {
     target: 'es2019',
     outDir: 'dist',

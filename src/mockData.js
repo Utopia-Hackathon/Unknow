@@ -57,6 +57,28 @@ export const CATALOG_NO_COORDS = [
 // 注意：dev 期间新增该文件需重启 dev server 才会生效。
 // 返回 { floors, stores, source: 'file' | 'mock' }。
 export async function loadStores() {
+  const inlineNode = document.getElementById('inline-stores-data');
+  if (inlineNode) {
+    try {
+      const data = JSON.parse(inlineNode.textContent);
+      const floorIds = new Set((data.floors || []).map((f) => f.id));
+      const valid = Array.isArray(data.stores) && Array.isArray(data.floors)
+        && data.stores.every((s) => s.id && s.name && s.floor && s.entrance
+          && Number.isFinite(s.x) && Number.isFinite(s.z)
+          && floorIds.has(s.floor));
+      if (valid) {
+        const floors = data.floors.map((f) => {
+          const y = Number.isFinite(f.y) ? f.y : (Number.isFinite(f.level) ? (f.level - 6) * 4 : NaN);
+          return { ...f, y };
+        });
+        if (floors.every((f) => Number.isFinite(f.y))) {
+          return { floors, stores: data.stores, source: 'file' };
+        }
+      }
+    } catch (error) {
+      console.error('[stores] 内嵌点位数据解析失败，回退 fetch', error);
+    }
+  }
   if (!__HAS_STORES_DATA__) {
     return { floors: FLOORS, stores: STORES, source: 'mock' };
   }

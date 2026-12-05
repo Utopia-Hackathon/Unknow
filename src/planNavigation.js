@@ -14,6 +14,7 @@
 // 数据待补一律返回 ok:false / null，绝不硬落坐标。
 
 import { isWalkable, floorBaseY } from './planScene.js';
+import { findWalkRoute, WALK_MARGIN } from './planWalking.js';
 
 /** 门口点 plan(x,y) → 世界(x,z)。dz 取减号，与 buildPlanFloors 里 shop.position 的 -dz 一致。 */
 export function doorToWorld(door, align = {}) {
@@ -44,21 +45,25 @@ export function snapToWalkable(model, floorId, x, z, {
   return { x, z, distance: null, ok: false };
 }
 
-/**
- * 店名 ↔ 命名块匹配（f8 已命名店才可用；f1–f7 names.json 0 命名，返回 null）。
- * 精确 > 店名包含块名 > 块名包含店名；多块同分标 ambiguous=true，调用方按「数据待补」处理。
- * 只匹配 shop/core，不把 corridor/void 当店。
- */
-export function matchStoreToBlock(store, names) {
+export function planShopBlocks(plan, names = {}) {
+  return Object.entries(names || {}).filter(([id, meta]) => meta?.name?.trim() && (
+    meta.kind === 'shop' ||
+    (meta.kind === 'unknown' && plan?.blocks?.some((block) => block.id === id && block.kind === 'unit'))
+  ));
+}
+
+/** 优先匹配铺位号和精确店名。多个地块同分时保留歧义。 */
+export function matchStoreToBlock(store, names, plan) {
   const sname = String(store?.name || '').trim();
   if (!sname) return null;
+  const unitNo = String(store?.unitNo || '').trim().toUpperCase();
   const hits = [];
-  for (const [id, meta] of Object.entries(names || {})) {
-    if (meta?.kind && meta.kind !== 'shop' && meta.kind !== 'core') continue;
+  for (const [id, meta] of planShopBlocks(plan, names)) {
     const n = String(meta?.name || '').trim();
     if (!n) continue;
     let score = 0;
-    if (sname === n) score = 3;
+    if (unitNo && String(meta.unitNo || '').trim().toUpperCase() === unitNo) score = 4;
+    else if (sname === n) score = 3;
     else if (n.length >= 2 && sname.includes(n)) score = 2;
     else if (sname.length >= 2 && n.includes(sname)) score = 1;
     if (score) hits.push({ id, name: n, score, unitNo: meta.unitNo || null });
@@ -108,16 +113,44 @@ export function corridorAnchor(model, floorId, plan, align = {}, { prefer = 'cen
   return null;
 }
 
-/** 门口终点：block → door → 变换 → 吸附。任何一步失败都返回 ok:false，不编坐标。 */
+function modelFrontageCandidate(model, floorId, plan, align, block) {
+  const poly = block.outer.map((point) => doorToWorld(point, align));
+  const anchor = corridorAnchor(model, floorId, plan, align);
+  if (!anchor) return null;
+  const candidates = [];
+  const distance = 0.55;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    const length = Math.hypot(bx - ax, bz - az);
+    if (length < 0.8) continue;
+    for (const fraction of [0.25, 0.5, 0.75]) {
+      for (const side of [-1, 1]) {
+        const x = ax + (bx - ax) * fraction - side * (bz - az) * distance / length;
+        const z = az + (bz - az) * fraction + side * (bx - ax) * distance / length;
+        if (isWalkable(model, floorId, x, z, WALK_MARGIN)) candidates.push({ x, z, distance });
+      }
+    }
+  }
+  candidates.sort((a, b) => Math.hypot(a.x - anchor.x, a.z - anchor.z) - Math.hypot(b.x - anchor.x, b.z - anchor.z));
+  return candidates.find((point) => findWalkRoute(model, floorId, anchor, point).length) ?? null;
+}
+
+/** 门口终点候选。顾客真实入口由现场资料单独确认。 */
 export function doorTargetOf(model, floorId, plan, align, blockId, names = {}) {
-  const door = (plan?.corridors?.doors || []).find((d) => d.unit === blockId);
-  if (!door || !door.ok || !door.door) return { ok: false, reason: '该块没有可用门口点' };
-  const w = doorToWorld(door.door, align);
-  if (!w) return { ok: false, reason: '门口坐标非法' };
-  const snap = snapToWalkable(model, floorId, w[0], w[1]);
-  if (!snap.ok) return { ok: false, reason: '门口 1.5m 内没有可走位置' };
-  // 店铺质心（世界）：给镜头定朝向用，让镜头看向店面而不是贴脸站门口。
   const block = (plan?.blocks || []).find((b) => b.id === blockId);
+  const door = (plan?.corridors?.doors || []).find((d) => d.unit === blockId);
+  let snap;
+  if (door?.ok && door.door) {
+    const w = doorToWorld(door.door, align);
+    if (!w) return { ok: false, reason: '门口坐标非法' };
+    snap = snapToWalkable(model, floorId, w[0], w[1]);
+    if (!snap.ok) return { ok: false, reason: '门口 1.5m 内没有可走位置' };
+  } else if (block && names[blockId]?.kind === 'shop' && names[blockId].name) {
+    snap = modelFrontageCandidate(model, floorId, plan, align, block);
+  }
+  if (!snap) return { ok: false, reason: '该块没有可用门口点' };
+  // 店铺质心（世界）：给镜头定朝向用，让镜头看向店面而不是贴脸站门口。
   const center = block?.centroid ? doorToWorld(block.centroid, align) : null;
   return {
     ok: true,
@@ -152,17 +185,9 @@ export function filterRouteNodes(model, floorId, points, opts = {}) {
   return out;
 }
 
-/**
- * 同层路径：门口 → 走廊锚点 → 门口，折线节点过 isWalkable（第 3 条）。
- * 中间点取目标门口的「同 x 或同 z」拐角，吸附后保留；过不了就退化为直线两点。
- */
+/** 同层路径逐段检查楼板、洞口和店铺的净距。 */
 export function buildSameFloorRoute(model, floorId, from, to) {
-  const pts = [{ ...from, floor: floorId }];
-  const corner = { x: to.x, z: from.z };
-  const nodes = filterRouteNodes(model, floorId, [corner]);
-  if (nodes.length) pts.push({ ...nodes[0], floor: floorId });
-  pts.push({ ...to, floor: floorId });
-  return pts;
+  return findWalkRoute(model, floorId, from, to);
 }
 
 /**

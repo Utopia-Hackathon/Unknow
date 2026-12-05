@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// 新页（/）导览 A13-4 探针（#147 第 2 步 · 路 B）。
+// 新页（/）示意巡览探针（#147 第 2 步 · 路 B）。
 //
 // 与旧页 check-a13-ride.mjs 平行，但验的是新页 plan 坐标自足链路：
-//   1. 点「从入口出发」后进入动画，全程 floor='all'（不切层、不传送）；
-//   2. 相机 y 单调上升、单帧不跳变（层间连续上行，A13-4 口径）；
+//   1. 点「楼层巡览（示意）」后进入动画，全程 floor='all'；
+//   2. 相机 y 单调上升、单帧不跳变；
 //   3. 相机位置逐帧变化（不是卡住；旧页曾出现「7 张同字节」假绿）；
 //   4. 到终点后落到目标层 floor ∈ {f6,f7,f8}。
 //
@@ -129,8 +129,8 @@ async function main() {
   if (!await waitReady(evaluate)) throw new Error('页面未就绪：等不到 window.__view（确认打开的是新页 /，且无 console error）');
   await sleep(500);
 
-  // 点「从入口出发」
-  await evaluate("document.getElementById('entrance-btn').click()");
+  // 点「楼层巡览（示意）」
+  await evaluate("document.getElementById('preview-route-btn').click()");
   await sleep(200);
 
   const rows = [];
@@ -142,7 +142,7 @@ async function main() {
 
   const active = rows.filter((r) => r.animating);
   const problems = [];
-  if (!active.length) problems.push('没有进入导览动画（点「从入口出发」没反应？）');
+  if (!active.length) problems.push('没有进入示意巡览动画');
 
   // 1) 动画期间全程 floor='all'
   const nonAll = active.filter((r) => r.floor !== 'all');

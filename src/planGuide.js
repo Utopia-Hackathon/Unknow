@@ -4,8 +4,8 @@
 // 本模块只吃 plan.json + CALIBRATION（路 B：plan 坐标自足），几何全部走 planNavigation.js。
 //
 // 两种推进方式：
-//   fromEntrance(store?) —— A13-4：从 1F 主走廊南缘出发，逐层沿锚点连续上行到目标店门口，
-//                           全程 floor='all'（不切层、不传送），到终点才切层；
+//   fromEntrance(store) —— 按已核实的门口、走廊和设备通行。
+//   previewFromCorridor   —— 示意巡览，沿楼层锚点浏览模型。
 //   flyToStore(store)    —— 点店跳门口：f8 已命名店才有可信门口点，其余标「数据待补」。
 //
 // 红线：入口门洞的精确坐标在 plan 系没有权威来源，起点取 corridors.polys 的南缘可走点并如实标注，
@@ -15,18 +15,23 @@ import {
   doorToWorld, snapToWalkable, matchStoreToBlock, doorTargetOf,
   corridorAnchor, buildSameFloorRoute, buildCrossFloorRoute,
 } from './planNavigation.js';
-import { EYE_H, floorBaseY, isWalkable } from './planScene.js';
+import { EYE_H, SLAB_T, floorBaseY } from './planScene.js';
+import { canWalkSegment } from './planWalking.js';
+import { createPlanTransport, rideSequence } from './planTransport.js';
 
 const PATH_LIFT = 0.08;
 
 export function createPlanGuide({
-  scene, camera, controls, model, plans, align, namesByFloor = {},
-  onFloorChange, onStep, onMessage, onShellCut,
+  camera, controls, model, plans, align, namesByFloor = {}, navigation,
+  onFloorChange, onStep, onMessage, onShellCut, onManualStart,
 }) {
   const planByFloor = new Map(plans.map((p) => [p.floor, p.plan]));
+  const transport = createPlanTransport(model, align, navigation);
   const floorOrder = (id) => Number(String(id || '').replace(/^f/, '')) || 0;
 
   let animation = null;
+  let physical = null;
+  let manualTrip = null;
   let visibleFloor = 'all';
   let drawPathFactory = null;
   let clearPathFactory = null;
@@ -36,7 +41,7 @@ export function createPlanGuide({
   function clearOverlay() { clearPathFactory?.(); }
 
   function startRide(points, { finalFloor, label } = {}) {
-    if (!points || points.length === 0) return false;
+    if (physical || !points || points.length === 0) return false;
     clearOverlay();
     drawPath(points);
     // 跨层途中保持「全部」视图：否则切层会把上升过程切成瞬移。
@@ -68,7 +73,7 @@ export function createPlanGuide({
     for (let d = 1.5; d <= 6; d += 0.5) {
       const x = target.x + ux * d;
       const z = target.z + uz * d;
-      if (!isWalkable(model, floorId, x, z, 0.35)) break;
+      if (!canWalkSegment(model, floorId, target, { x, z })) break;
       best = { x, z, d };
     }
     return {
@@ -83,10 +88,16 @@ export function createPlanGuide({
     const floor = store?.floor;
     const plan = planByFloor.get(floor);
     if (!plan) return { ok: false, reason: '该层还没有平面数据' };
-    const match = matchStoreToBlock(store, namesByFloor[floor]?.blocks || {});
+    const match = matchStoreToBlock(store, namesByFloor[floor]?.blocks || {}, plan);
     if (!match) return { ok: false, reason: '该店在新平面上还没有命名块' };
     if (match.ambiguous) return { ok: false, reason: `店名对应多个块（${match.ties.join(' / ')}），数据待补` };
-    const t = doorTargetOf(model, floor, plan, align[floor], match.id, namesByFloor[floor]?.blocks);
+    const verifiedDoor = transport.doors.get(`${floor}:${match.id}`);
+    if (verifiedDoor) {
+      const block = plan.blocks.find((item) => item.id === match.id);
+      return { ...verifiedDoor, ok: true, store, match, verifiedDoor,
+        blockCenter: doorToWorld(block?.centroid, align?.[floor]) };
+    }
+    const t = doorTargetOf(model, floor, plan, align?.[floor], match.id, namesByFloor[floor]?.blocks);
     if (!t.ok) return { ok: false, reason: t.reason };
     return { ...t, store, match };
   }
@@ -95,10 +106,10 @@ export function createPlanGuide({
    * A13-4：从 1F 主走廊南缘连续上行到目标店。
    * 不传 store 时只走到 6F 主走廊（A13-4 的「进入并上到 6F 以上」下限）。
    */
-  function fromEntrance(store = null) {
+  function previewFromCorridor(store = null) {
     const f1plan = planByFloor.get('f1');
     if (!f1plan) return { ok: false, reason: '没有 1F 平面数据' };
-    const entrance = corridorAnchor(model, 'f1', f1plan, align.f1, { prefer: 'south' });
+    const entrance = corridorAnchor(model, 'f1', f1plan, align?.f1, { prefer: 'south' });
     if (!entrance) return { ok: false, reason: '1F 主走廊没有可走起点，数据待补' };
 
     let target = null;
@@ -109,7 +120,7 @@ export function createPlanGuide({
     } else {
       // 无目标店：上到 6F 走廊
       const f6plan = planByFloor.get('f6');
-      const a = f6plan ? corridorAnchor(model, 'f6', f6plan, align.f6, { prefer: 'center' }) : null;
+      const a = f6plan ? corridorAnchor(model, 'f6', f6plan, align?.f6, { prefer: 'center' }) : null;
       if (!a) return { ok: false, reason: '6F 主走廊没有可走落点，数据待补' };
       target = { floor: 'f6', x: a.x, z: a.z, note: a.note };
     }
@@ -120,7 +131,7 @@ export function createPlanGuide({
     const hi = floorOrder(target.floor);
     for (let n = lo; n <= hi; n += 1) {
       const p = planByFloor.get(`f${n}`);
-      const a = p ? corridorAnchor(model, `f${n}`, p, align[`f${n}`], { prefer: 'center' }) : null;
+      const a = p ? corridorAnchor(model, `f${n}`, p, align?.[`f${n}`], { prefer: 'center' }) : null;
       if (a) anchors[`f${n}`] = a;
     }
     const cross = buildCrossFloorRoute(model, anchors, 'f1', target.floor);
@@ -137,6 +148,7 @@ export function createPlanGuide({
       : { x: target.x, z: target.z, lookAt: { x: target.x, y: tailY + 1.5, z: target.z } };
     const tail = buildSameFloorRoute(model, target.floor, { x: last.x, z: last.z }, { x: stand.x, z: stand.z })
       .map((p) => ({ ...p, y: tailY }));
+    if (!tail.length) return { ok: false, reason: '目标楼层走廊待核' };
     const points = [...cross, ...tail.slice(1)];
     points[points.length - 1] = {
       ...points[points.length - 1],
@@ -149,8 +161,151 @@ export function createPlanGuide({
     };
   }
 
-  /** 点店跳门口：只覆盖 f8 已命名店；奇义/缺名一律「数据待补」。 */
+  function pose(point, next = point, followSlope = false) {
+    camera.position.set(point.x, point.y + EYE_H, point.z);
+    const dx = next.x - point.x;
+    const dz = next.z - point.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > 1e-5) {
+      const pitch = followSlope ? Math.max(-0.52, Math.min(0.26, (next.y - point.y) / distance)) : 0;
+      const look = { x: point.x + dx * 4 / distance, y: point.y + EYE_H + pitch * 4, z: point.z + dz * 4 / distance };
+      camera.lookAt(look.x, look.y, look.z);
+      controls?.target?.set(look.x, look.y, look.z);
+    }
+  }
+
+  function physicalRoute(store, from, kind) {
+    const target = resolveTarget(store);
+    if (!target.ok) return target;
+    if (!target.verifiedDoor) return { ok: false, reason: '该店顾客入口待现场确认' };
+    const actions = transport.route(from, target.verifiedDoor, kind);
+    if (!actions.length) return { ok: false, reason: '走廊或跨层连接待核' };
+    const sequence = rideSequence(actions);
+    const points = sequence.length ? [sequence[0].from, ...sequence.map(({ to }) => to)] : [from];
+    return { ok: true, target, actions, sequence, points };
+  }
+
+  function fromEntrance(store, { manual = false, kind } = {}) {
+    if (physical) return { ok: false, reason: '请先到站或停止当前路线' };
+    if (!transport.entrance) return { ok: false, reason: '1F 真实入口门洞和通道待现场确认' };
+    if (!store) return { ok: false, reason: '请先搜索并选择目标店铺' };
+    const planned = physicalRoute(store, transport.entrance, kind);
+    if (!planned.ok) return planned;
+    cancel();
+    drawPath(planned.points);
+    pose(transport.entrance, planned.points[1]);
+    onFloorChange?.(transport.entrance.floor, true);
+    onManualStart?.();
+    if (manual) {
+      manualTrip = planned;
+    } else {
+      physical = { sequence: planned.sequence, index: 0, elapsed: 0, store, manual: false };
+    }
+    return planned;
+  }
+
+  function boardNearby(floor, position) {
+    if (!manualTrip || physical) return false;
+    const transfer = transport.nearby(floor, position).find((candidate) => manualTrip.actions.includes(candidate));
+    if (!transfer) return false;
+    const from = { ...position, floor, y: transfer.from.y };
+    const actions = [{ kind: 'walk', points: [from, transfer.from] }, transfer];
+    physical = { sequence: rideSequence(actions), index: 0, elapsed: 0, manual: true };
+    return true;
+  }
+
+  function previewEscalator(floor, { startOnFirst = false, store = null, adjacentOnly = false } = {}) {
+    if (physical) return { ok: false, reason: '请先到站或停止当前路线' };
+    let origin;
+    let destination;
+    if (startOnFirst) {
+      floor = 'f1';
+      const first = corridorAnchor(model, floor, planByFloor.get(floor), align?.[floor]);
+      if (first) origin = { ...first, floor, y: SLAB_T };
+      if (store) {
+        const target = resolveTarget(store);
+        if (!target.ok) return target;
+        destination = { ...target, y: floorBaseY(floorOrder(target.floor) - 1) + SLAB_T };
+      }
+    }
+    const actions = transport.previewRoute(floor, { origin, destination, adjacentOnly, longOnly: !startOnFirst });
+    if (!actions.length) return {
+      ok: false,
+      reason: startOnFirst ? '1F 模型走廊到目标的扶梯路线未连通' : '请切换到 4F、6F 或 8F 试乘',
+    };
+    const sequence = rideSequence(actions);
+    if (!sequence.length) return { ok: false, reason: '已到试走终点' };
+    cancel();
+    drawPath([sequence[0].from, ...sequence.map(({ to }) => to)]);
+    pose(sequence[0].from, sequence[0].to);
+    onFloorChange?.(sequence[0].from.floor, true);
+    onManualStart?.();
+    physical = {
+      sequence, index: 0, elapsed: 0,
+      preview: adjacentOnly ? '逐层扶梯试乘' : '扶梯试走',
+      previewTarget: destination?.store?.name,
+    };
+    return { ok: true };
+  }
+
+  const stageText = {
+    walk: '沿走廊步行', call: '呼梯并等候', open: '等厅门开启',
+    board: '登梯', close: '等轿厢关门', ride: '乘梯中', exit: '出梯',
+  };
+
+  function finishPhysical() {
+    const { manual, cancelled, store, preview, previewTarget } = physical;
+    physical = null;
+    onShellCut?.(false);
+    if (!manual || cancelled) clearOverlay();
+    if (cancelled) onManualStart?.();
+    onMessage?.(cancelled ? '已到安全平台，可继续手动漫游' :
+      previewTarget ? `已到达 ${previewTarget} 的模型门口候选` :
+        preview ? '已到达扶梯试乘平台（模型拟合）' :
+        manual ? '已下梯，继续沿路线步行' : `已到达 ${store.name} 顾客入口`);
+  }
+
+  function updatePhysical(dt) {
+    let remaining = dt;
+    while (physical && remaining >= 0) {
+      const part = physical.sequence[physical.index];
+      if (!part) {
+        finishPhysical();
+        return false;
+      }
+      if (physical.elapsed === 0) {
+        if (part.stage === 'board') {
+          onFloorChange?.('all', true);
+          onShellCut?.(true);
+        }
+        onMessage?.(physical.preview ? `${physical.preview}（模型拟合） · ${stageText[part.stage]}` : stageText[part.stage]);
+      }
+      const time = Math.min(remaining, part.seconds - physical.elapsed);
+      physical.elapsed += time;
+      remaining -= time;
+      const t = part.seconds ? Math.min(1, physical.elapsed / part.seconds) : 1;
+      const { from, to } = part;
+      const point = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t,
+        z: from.z + (to.z - from.z) * t };
+      pose(point, to, part.device === 'escalator' && part.stage === 'ride');
+      if (t < 1) return true;
+      physical.index += 1;
+      physical.elapsed = 0;
+      if (part.lands) {
+        onFloorChange?.(to.floor, true);
+        onShellCut?.(false);
+        if (physical.cancelled) {
+          finishPhysical();
+          return false;
+        }
+      }
+    }
+    return Boolean(physical);
+  }
+
+  /** 点店跳门口：已命名地块的模型门口预览。 */
   function flyToStore(store) {
+    if (physical) return { ok: false, reason: '当前正在导览' };
     const r = resolveTarget(store);
     if (!r.ok) return r;
     const y = floorBaseY(floorOrder(r.floor) - 1);
@@ -173,19 +328,46 @@ export function createPlanGuide({
     const stand = standOff(model, b.floor, { ...b, y: floorBaseY(floorOrder(b.floor) - 1) });
     const pts = buildSameFloorRoute(model, a.floor, { x: a.x, z: a.z }, { x: stand.x, z: stand.z })
       .map((p) => ({ ...p, y: floorBaseY(floorOrder(a.floor) - 1) + PATH_LIFT }));
+    if (!pts.length) return { ok: false, reason: '两店之间的走廊待核' };
     pts[pts.length - 1].lookAt = stand.lookAt;
     return { ok: startRide(pts, { finalFloor: b.floor, label: `${fromStore.name} → ${toStore.name}` }) };
+  }
+
+  function previewWalkToStore(store, position = null) {
+    const target = resolveTarget(store);
+    if (!target.ok) return target;
+    const plan = planByFloor.get(target.floor);
+    const from = position ?? corridorAnchor(model, target.floor, plan, align?.[target.floor]);
+    if (!from) return { ok: false, reason: '该层走廊缺少可走起点' };
+    const y = floorBaseY(floorOrder(target.floor) - 1) + SLAB_T;
+    const points = buildSameFloorRoute(model, target.floor, from, target).map((point) => ({ ...point, y }));
+    if (!points.length) return { ok: false, reason: '起点到模型门口缺少连续可走通道' };
+    onFloorChange?.(target.floor, true);
+    const ok = startRide(points, { finalFloor: target.floor, label: store.name });
+    return { ok, points };
   }
 
   function setPathFactory(draw, clear) { drawPathFactory = draw; clearPathFactory = clear; }
 
   function cancel() {
+    if (physical) {
+      const part = physical.sequence[physical.index];
+      if (part?.device && ['board', 'close', 'ride', 'open', 'exit'].includes(part.stage) &&
+          visibleFloor === 'all') {
+        physical.cancelled = true;
+        manualTrip = null;
+        return 'landing';
+      }
+      physical = null;
+    }
+    manualTrip = null;
     animation = null;
     clearOverlay();
     onShellCut?.(false);
+    return 'stopped';
   }
 
-  function isAnimating() { return !!animation; }
+  function isAnimating() { return !!animation || !!physical; }
 
   /** 动画收尾：恢复外壳（按当前层重新裁）+ 切到目标层。 */
   function finish(final) {
@@ -200,6 +382,16 @@ export function createPlanGuide({
 
   /** 每帧推进；返回是否仍在动画中。全程相机 y 由 waypoints 插值，不切层不传送。 */
   function update(dt) {
+    if (physical) return updatePhysical(dt);
+    if (manualTrip) {
+      const { verifiedDoor, store } = manualTrip.target;
+      if (visibleFloor === verifiedDoor.floor &&
+          Math.hypot(camera.position.x - verifiedDoor.x, camera.position.z - verifiedDoor.z) <= 0.4) {
+        manualTrip = null;
+        clearOverlay();
+        onMessage?.(`已到达 ${store.name} 顾客入口`);
+      }
+    }
     if (!animation) return false;
     const wp = animation.points;
     if (animation.index >= wp.length - 1 && animation.t >= 1) {
@@ -240,7 +432,7 @@ export function createPlanGuide({
   }
 
   return {
-    fromEntrance, flyToStore, guideBetween, resolveTarget,
+    fromEntrance, previewFromCorridor, previewEscalator, previewWalkToStore, flyToStore, guideBetween, resolveTarget, boardNearby,
     update, isAnimating, cancel, setPathFactory,
     setVisibleFloor: (id) => { visibleFloor = id; },
   };

@@ -1,0 +1,380 @@
+{
+  "version": 1,
+  "defaultEntrance": null,
+  "entrances": [
+    {
+      "id": "dongfeng-huayuan",
+      "floor": "f1",
+      "name": "花园路与东风路入口",
+      "status": "field-recorded",
+      "landmarks": [
+        "始祖鸟",
+        "Michael Kors",
+        "周大福",
+        "中庭"
+      ],
+      "evidence": "docs/handoff/ENTRANCES-FIELD-20261204.md"
+    },
+    {
+      "id": "huayuan-keyuan",
+      "floor": "f1",
+      "name": "花园路与科源路入口",
+      "status": "field-recorded",
+      "landmarks": [
+        "PRADA",
+        "BVLGARI",
+        "BURBERRY"
+      ],
+      "evidence": "docs/handoff/ENTRANCES-FIELD-20261204.md"
+    },
+    {
+      "id": "kexin",
+      "floor": "f1",
+      "name": "科新路入口",
+      "status": "field-recorded",
+      "landmarks": [
+        "Peet's Coffee",
+        "Sisley",
+        "Dior",
+        "2 号电梯厅"
+      ],
+      "evidence": "docs/handoff/ENTRANCES-FIELD-20261204.md"
+    }
+  ],
+  "doors": [],
+  "transfers": [],
+  "escalatorFits": [
+    {
+      "id": "long-escalator-4-6",
+      "evidence": "4F–6F 双扶梯现场照片 IMG20261204193217.jpg、IMG20261204193243.jpg、IMG20261204193346.jpg 与楼层导览牌",
+      "width": 2.24,
+      "lower": {
+        "approach": {
+          "floor": "f4",
+          "point": [
+            1.19,
+            -13.39
+          ]
+        },
+        "belt": {
+          "floor": "f4",
+          "point": [
+            2.54,
+            -13.39
+          ]
+        }
+      },
+      "upper": {
+        "belt": {
+          "floor": "f6",
+          "point": [
+            12.98,
+            -14.3
+          ]
+        },
+        "approach": {
+          "floor": "f6",
+          "point": [
+            15.88,
+            -15.85
+          ]
+        }
+      }
+    },
+    {
+      "id": "long-escalator-6-8",
+      "evidence": "6F–8F 双扶梯现场照片 IMG20261204192923.jpg、IMG20261204192956.jpg、IMG20261204193008.jpg 与楼层导览牌",
+      "lower": {
+        "approach": {
+          "floor": "f6",
+          "point": [
+            3.844,
+            -22.543
+          ]
+        },
+        "belt": {
+          "floor": "f6",
+          "point": [
+            4.38,
+            -21.25
+          ]
+        }
+      },
+      "upper": {
+        "belt": {
+          "floor": "f8",
+          "point": [
+            9.062,
+            -9.293
+          ]
+        },
+        "approach": {
+          "floor": "f8",
+          "point": [
+            10.44,
+            -5.967
+          ]
+        }
+      }
+    },
+    {
+      "id": "escalator-1-2",
+      "width": 2.24,
+      "lower": {
+        "approach": {
+          "floor": "f1",
+          "point": [
+            5.6694,
+            -12.3933
+          ]
+        },
+        "belt": {
+          "floor": "f1",
+          "point": [
+            6.75,
+            -12
+          ]
+        }
+      },
+      "upper": {
+        "approach": {
+          "floor": "f2",
+          "point": [
+            11.401,
+            -6.9366
+          ]
+        },
+        "belt": {
+          "floor": "f2",
+          "point": [
+            8.394,
+            -8.0311
+          ]
+        }
+      },
+      "evidence": "模型拟合：F1、F2 楼层导览牌上的扶梯区域，以及中庭照片 IMG20261204182812.jpg、IMG20261204183442.jpg 提供的普通扶梯外观参考"
+    },
+    {
+      "id": "escalator-2-3",
+      "width": 2.24,
+      "lower": {
+        "approach": {
+          "floor": "f2",
+          "point": [
+            -1.8506,
+            -10.5633
+          ]
+        },
+        "belt": {
+          "floor": "f2",
+          "point": [
+            -0.77,
+            -10.17
+          ]
+        }
+      },
+      "upper": {
+        "approach": {
+          "floor": "f3",
+          "point": [
+            12.1168,
+            -8.19
+          ]
+        },
+        "belt": {
+          "floor": "f3",
+          "point": [
+            9.4955,
+            -10.0254
+          ]
+        }
+      },
+      "evidence": "模型拟合：F2、F3 楼层导览牌上的扶梯区域，以及中庭照片 IMG20261204182812.jpg、IMG20261204183442.jpg 提供的普通扶梯外观参考"
+    },
+    {
+      "id": "escalator-3-4",
+      "width": 2.24,
+      "lower": {
+        "approach": {
+          "floor": "f3",
+          "point": [
+            15.0725,
+            -20.6797
+          ]
+        },
+        "belt": {
+          "floor": "f3",
+          "point": [
+            13.94,
+            -20.48
+          ]
+        }
+      },
+      "upper": {
+        "approach": {
+          "floor": "f4",
+          "point": [
+            2.6314,
+            -17.152
+          ]
+        },
+        "belt": {
+          "floor": "f4",
+          "point": [
+            6.9646,
+            -17.9161
+          ]
+        }
+      },
+      "evidence": "模型拟合：F3、F4 楼层导览牌上的扶梯区域，以及中庭照片 IMG20261204182812.jpg、IMG20261204183442.jpg 提供的普通扶梯外观参考"
+    },
+    {
+      "id": "escalator-5-6",
+      "width": 2.24,
+      "lower": {
+        "approach": {
+          "floor": "f5",
+          "point": [
+            10.561,
+            -7.4108
+          ]
+        },
+        "belt": {
+          "floor": "f5",
+          "point": [
+            9.68,
+            -8.15
+          ]
+        }
+      },
+      "upper": {
+        "approach": {
+          "floor": "f6",
+          "point": [
+            1.2503,
+            -15.5492
+          ]
+        },
+        "belt": {
+          "floor": "f6",
+          "point": [
+            4.0081,
+            -13.2352
+          ]
+        }
+      },
+      "evidence": "模型拟合：F5、F6 楼层导览牌上的扶梯区域，以及中庭照片 IMG20261204182812.jpg、IMG20261204183442.jpg 提供的普通扶梯外观参考"
+    },
+    {
+      "id": "escalator-6-7",
+      "width": 2.24,
+      "lower": {
+        "approach": {
+          "floor": "f6",
+          "point": [
+            10.28,
+            14.75
+          ]
+        },
+        "belt": {
+          "floor": "f6",
+          "point": [
+            10.28,
+            15.9
+          ]
+        }
+      },
+      "upper": {
+        "approach": {
+          "floor": "f7",
+          "point": [
+            8.7118,
+            30.541
+          ]
+        },
+        "belt": {
+          "floor": "f7",
+          "point": [
+            9.54,
+            27.45
+          ]
+        }
+      },
+      "evidence": "模型拟合：F6、F7 楼层导览牌上的扶梯区域，以及中庭照片 IMG20261204182812.jpg、IMG20261204183442.jpg 提供的普通扶梯外观参考"
+    },
+    {
+      "id": "escalator-4-5",
+      "width": 2.12,
+      "lower": {
+        "approach": {
+          "floor": "f4",
+          "point": [
+            11.9467,
+            19.4294
+          ]
+        },
+        "belt": {
+          "floor": "f4",
+          "point": [
+            12.34,
+            20.51
+          ]
+        }
+      },
+      "upper": {
+        "approach": {
+          "floor": "f5",
+          "point": [
+            14.1658,
+            30.8884
+          ]
+        },
+        "belt": {
+          "floor": "f5",
+          "point": [
+            12.9346,
+            27.5055
+          ]
+        }
+      },
+      "evidence": "模型拟合：F4、F5 楼层导览牌的扶梯区域与开口，外观参考中庭现场照片"
+    },
+    {
+      "id": "escalator-7-8",
+      "width": 2.12,
+      "lower": {
+        "approach": {
+          "floor": "f7",
+          "point": [
+            10.315,
+            -7.2541
+          ]
+        },
+        "belt": {
+          "floor": "f7",
+          "point": [
+            10.89,
+            -8.25
+          ]
+        }
+      },
+      "upper": {
+        "approach": {
+          "floor": "f8",
+          "point": [
+            17.62,
+            -22.7491
+          ]
+        },
+        "belt": {
+          "floor": "f8",
+          "point": [
+            15.82,
+            -19.6314
+          ]
+        }
+      },
+      "evidence": "模型拟合：F7、F8 楼层导览牌的扶梯区域与开口，外观参考中庭现场照片"
+    }
+  ]
+}

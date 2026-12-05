@@ -9,6 +9,10 @@ import {
   filterRouteNodes, buildSameFloorRoute, buildCrossFloorRoute, corridorAnchor,
 } from './planNavigation.js';
 import { buildPlanFloors, isWalkable, floorBaseY } from './planScene.js';
+import { Vector3, PerspectiveCamera } from 'three';
+import { canWalkSegment } from './planWalking.js';
+import { createPlanTransport, rideSequence } from './planTransport.js';
+import { createPlanGuide } from './planGuide.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const CAL = read('../data/plans/CALIBRATION.json').floors;
@@ -76,6 +80,11 @@ test('店名匹配: f8 精确/包含命中，歧义标 ambiguous，f1 零命名�
   assert.equal(matchStoreToBlock({ name: '不存在的店' }, f8), null);
   const f1 = read('../data/plans/f1/names.json').blocks;
   assert.equal(matchStoreToBlock({ name: '太二酸菜鱼' }, f1), null, 'f1 0 命名不能硬配');
+  const plan = { blocks: [{ id: 'b005', kind: 'unit' }, { id: 'w002', kind: 'void' }] };
+  const later = { b005: { name: '样例店', unitNo: 'L105', kind: 'unknown' },
+    w002: { name: '门厅', kind: 'unknown' } };
+  assert.equal(matchStoreToBlock({ name: '样例店', unitNo: 'L105' }, later, plan).id, 'b005');
+  assert.equal(matchStoreToBlock({ name: '门厅' }, later, plan), null);
 });
 
 test('门口终点: 有门可站返回 ok，缺门/站不下返回 ok:false 不编坐标', () => {
@@ -103,7 +112,11 @@ test('路径过滤: 走廊节点过 isWalkable，店铺中心的点被吸附或�
 
 test('同层/跨层折线: 节点 floor 正确、层间 y 连续不跳变', () => {
   const model = realModel();
-  const same = buildSameFloorRoute(model, 'f8', { x: 0, z: 0 }, { x: 2, z: 2 });
+  const plan = read('../data/plans/f8/plan.json');
+  const start = corridorAnchor(model, 'f8', plan, CAL.f8);
+  const target = doorTargetOf(model, 'f8', plan, CAL.f8, 'b011');
+  const same = buildSameFloorRoute(model, 'f8', start, target);
+  assert.ok(same.length >= 2);
   assert.ok(same.every((p) => p.floor === 'f8'));
 
   const anchors = {
@@ -118,6 +131,105 @@ test('同层/跨层折线: 节点 floor 正确、层间 y 连续不跳变', () =
     assert.ok(cross[i].y > cross[i - 1].y, '层间必须连续上升');
     assert.equal(Math.abs(cross[i].y - cross[i - 1].y), 4, '相邻层落差 4m');
   }
+});
+
+const rectangle = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+const testFloor = (id, y, holesPoly = [], units = []) => ({
+  id, y, hull: rectangle(0, 0, 12, 12), holesPoly, units,
+});
+
+test('同层整段避开体块及中庭，并拒绝无路的落点', () => {
+  const unit = { poly: rectangle(4, 2, 6, 8), bbox: { x0: 4, z0: 2, x1: 6, z1: 8 } };
+  const floor = testFloor('f1', 0, [rectangle(7, 4, 8, 8)], [unit]);
+  const model = { floors: [floor] };
+  const from = { x: 2, z: 5 };
+  const to = { x: 10, z: 5 };
+  assert.equal(isWalkable(model, 'f1', from.x, from.z), true);
+  assert.equal(isWalkable(model, 'f1', to.x, to.z), true);
+  assert.equal(canWalkSegment(model, 'f1', from, to), false);
+  assert.equal(canWalkSegment(model, 'f1', { x: 6.5, z: 5 }, to), false);
+  const route = buildSameFloorRoute(model, 'f1', from, to);
+  assert.ok(route.length > 2);
+  assert.deepEqual(route.at(-1), { ...to, floor: 'f1' });
+  assert.ok(route.slice(1).every((point, i) => canWalkSegment(model, 'f1', route[i], point)));
+  assert.deepEqual(buildSameFloorRoute(model, 'f1', from, { x: 5, z: 5 }), []);
+});
+
+function liftFixture() {
+  const model = { floors: [testFloor('f1', 0), testFloor('f2', 4, [rectangle(4, 3, 7, 8)])],
+    transportDevices: new Set(['lift', 'belt']) };
+  const verified = (floor, x, z) => ({ status: 'verified', evidence: 'test fixture', floor, point: [x, -z] });
+  const entrance = { ...verified('f1', 2, 2), id: 'east' };
+  const door = { ...verified('f2', 10, 7), blockId: 'shop' };
+  const transfer = {
+    ...verified('f1', 2, 5.5), id: 'lift', kind: 'lift',
+    from: verified('f1', 2, 5.5), to: verified('f2', 8.5, 5.5),
+    track: [[5.5, 0.3, 5.5], [5.5, 4.3, 5.5]],
+  };
+  const data = { version: 1, defaultEntrance: 'east', entrances: [entrance], doors: [door], transfers: [transfer] };
+  return { model, data, transfer };
+}
+
+test('跨层路线只用确认并建入场景的设备，缺开口即断开', () => {
+  const { model, data, transfer } = liftFixture();
+  const network = createPlanTransport(model, {}, data);
+  const target = network.doors.get('f2:shop');
+  const route = network.route(network.entrance, target);
+  assert.deepEqual(route.map(({ kind }) => kind), ['walk', 'lift', 'walk']);
+  assert.deepEqual(rideSequence(route).map(({ stage }) => stage),
+    ['walk', 'call', 'open', 'board', 'close', 'ride', 'open', 'exit', 'walk']);
+  assert.deepEqual(network.route(target, network.entrance), []);
+  assert.deepEqual(network.route(network.entrance, target, 'escalator'), []);
+  const belt = { ...transfer, id: 'belt', kind: 'escalator', track: [[5.5, 0.3, 5.5], [6.6, 4.3, 5.5]] };
+  const both = createPlanTransport(model, {}, { ...data, transfers: [transfer, belt] });
+  assert.deepEqual(both.route(both.entrance, target, 'escalator').map(({ kind }) => kind), ['walk', 'escalator', 'walk']);
+  assert.equal(createPlanTransport(model, {}, { ...data, transfers: [{ ...transfer, status: 'candidate' }] }).transfers.length, 0);
+  assert.equal(createPlanTransport({ ...model, transportDevices: new Set() }, {}, data).transfers.length, 0);
+  assert.equal(createPlanTransport({ ...model, floors: [model.floors[0], testFloor('f2', 4)] }, {}, data)
+    .transfers.length, 0);
+});
+
+test('自动与手动使用同一乘梯阶段，取消后在到站平台交还', () => {
+  const { model, data } = liftFixture();
+  const camera = new PerspectiveCamera();
+  const floors = [];
+  const messages = [];
+  const store = { name: '测试商铺', floor: 'f2' };
+  let manualStarts = 0;
+  const guide = createPlanGuide({
+    camera, model, navigation: data, align: {},
+    controls: { target: new Vector3() },
+    plans: [{ floor: 'f2', plan: { blocks: [{ id: 'shop', centroid: [10.5, -7] }] } }],
+    namesByFloor: { f2: { blocks: { shop: { name: store.name, kind: 'shop' } } } },
+    onFloorChange: (id) => { floors.push(id); guide.setVisibleFloor(id); },
+    onManualStart: () => manualStarts++,
+    onMessage: (message) => messages.push(message),
+  });
+  const run = (until = () => false) => {
+    for (let i = 0; i < 600 && guide.isAnimating() && !until(); i++) {
+      const before = camera.position.clone();
+      guide.update(0.05);
+      assert.ok(camera.position.distanceTo(before) <= 0.101);
+    }
+  };
+  assert.equal(guide.fromEntrance(store).ok, true);
+  run();
+  assert.equal(guide.isAnimating(), false);
+  assert.ok(messages.at(-1).includes('已到达'));
+  assert.equal(camera.position.x, 10);
+  assert.deepEqual(floors, ['f1', 'all', 'f2']);
+  assert.equal(guide.fromEntrance(store, { manual: true }).ok, true);
+  assert.equal(guide.boardNearby('f1', { x: 2, z: 2 }), false);
+  camera.position.set(2, 1.95, 5.5);
+  assert.equal(guide.boardNearby('f1', { x: 2, z: 5.5 }), true);
+  run(() => messages.at(-1) === '乘梯中');
+  assert.equal(guide.cancel(), 'landing');
+  run();
+  assert.equal(guide.isAnimating(), false);
+  assert.equal(camera.position.x, 8.5);
+  assert.equal(floors.at(-1), 'f2');
+  assert.equal(messages.at(-1), '已到安全平台，可继续手动漫游');
+  assert.equal(manualStarts, 3);
 });
 
 test('走廊锚点: 从真实 polygons 取到可走点，带来源标注', () => {
