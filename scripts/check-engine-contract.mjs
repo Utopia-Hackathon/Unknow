@@ -120,7 +120,7 @@ else warn('STORES_SOURCE', 'data/stores.json 不存在，config.stores 用 2 条
 
 // 点位几何硬判据（Issue #86 / A-08）：只在 --require（A 验收 / CI engine job）下跑。
 // 三条：点位在楼板内且避开中庭 / 楼层归属与场景楼层一致 / 门口朝向门脸且距门脸 ≤ 4m。
-// 已知数据缺陷（s02 门口在背面、s10 距门脸 5.44m）在 store-geometry-check 里登记为 WARN，不静默放行。
+// #142：s02/s10 的 entrance 已按当前 Demo 模型门脸校正；几何门禁不再为这两店设白名单。
 if (opt.require) {
   const { checkStoreGeometry } = await import('../src/engine/__tests__/store-geometry-check.mjs');
   for (const r of checkStoreGeometry({ ...storeData, stores })) add(r.level, r.code, r.msg);

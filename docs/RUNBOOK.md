@@ -79,10 +79,10 @@ node scripts/check-engine-contract.mjs --json           # 机器可读输出
 | `STORE_FLOOR` | `store.floor` ∈ `data/stores.json.floors`，且 `getLayout(floor)` 存在 | 楼层串号/引用了未声明的层 |
 | `STORE_ENTRANCE` | `pointUnit()` 的门脸法线与 `facePoint`：朝向 > 0 且距门脸中心 ≤ 4m（CONTRACTS §二） | 门口在门脸背面或离门脸太远 |
 
-已知数据缺陷（`s02` 门口在门脸背面、`s10` 距门脸 5.44m）登记在 `KNOWN_ENTRANCE_DEFECTS`，只出 `WARN`、不判失败；**未登记的同类违规一律 `FAIL`**，白名单不外溢。修完数据后删条目即可恢复硬判。
+`#142` 的 s02/s10 已按当前 Demo 模型门脸校正到门外 1.5m，`KNOWN_ENTRANCE_DEFECTS` 当前为空。两店仍保持 `verified=public`，只证明模型几何自洽，不代表现场米制门口已核实。任何新增门口违规一律 `FAIL`；如确有受控例外，白名单条目必须带可复核证据。
 
 ```sh
-node scripts/check-engine-contract.mjs --require   # 当前：19 PASS / 0 FAIL / 1 WARN（门口 2 条已知缺陷）
+node scripts/check-engine-contract.mjs --require   # 当前：20 PASS / 0 FAIL / 0 WARN
 ```
 
 #### 新平面 ↔ 点位对应（#147 第 1 步）
