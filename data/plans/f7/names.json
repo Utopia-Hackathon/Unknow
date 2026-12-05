@@ -6,13 +6,13 @@
       "name": null,
       "photo": null,
       "kind": "core",
-      "note": ""
+      "note": "豆捞坊（s08）示意坐标反推落此区域，块无门口点，铺位待核——不录店名"
     },
     "w002": {
       "name": null,
       "photo": null,
       "kind": "core",
-      "note": ""
+      "note": "犇小喜（s09）示意坐标反推落此区域，块无门口点，铺位待核——不录店名"
     },
     "w003": {
       "name": null,
@@ -75,10 +75,11 @@
       "note": ""
     },
     "b002": {
-      "name": null,
+      "name": "麻布食堂",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "反推唯一（s07 → b002，有门口点）；导览牌 L708 区域核对一致",
+      "unitNo": "L708"
     },
     "b003": {
       "name": null,

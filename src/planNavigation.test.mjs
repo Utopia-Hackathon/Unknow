@@ -64,8 +64,15 @@ test('店名匹配: f8 精确/包含命中，歧义标 ambiguous，f1 零命名�
   assert.equal(exact.score, 3);
   const contained = matchStoreToBlock({ name: '曼玉融合餐厅' }, f8);
   assert.equal(contained.id, 'b004');
-  const multi = matchStoreToBlock({ name: '果雨吧' }, f8);
-  assert.equal(multi.ambiguous, true, '果雨吧挂 b012/b032 两块，必须标歧义');
+  // 歧义判定用合成 fixture：原先拿真实数据里 b012/b032 同名做用例，
+  // 但 b032 那个「果雨吧」是早期按两中庭锚点推测的、用户 12-02 标注已把果雨吧定在 b012，
+  // 数据修掉后不能用真实数据再触发歧义，否则用例会把数据 bug 固化成预期。
+  const dup = {
+    a1: { name: '果雨吧', kind: 'shop' },
+    a2: { name: '果雨吧', kind: 'shop' },
+  };
+  const multi = matchStoreToBlock({ name: '果雨吧' }, dup);
+  assert.equal(multi.ambiguous, true, '两块同名必须标歧义');
   assert.equal(matchStoreToBlock({ name: '不存在的店' }, f8), null);
   const f1 = read('../data/plans/f1/names.json').blocks;
   assert.equal(matchStoreToBlock({ name: '太二酸菜鱼' }, f1), null, 'f1 0 命名不能硬配');
