@@ -704,6 +704,8 @@ async function init() {
   window.__perf = perf;
   // 与旧页 __view 对齐的只读探针接口（新页导览取证用）：不暴露写操作。
   window.__view = {
+    // 只读引用：A13 取证脚本要遍历场景 / 直接摆相机，与 legacy 页 main.js 的 __view 同名同义。
+    scene, camera,
     getFloor: () => currentFloor,
     getPose: () => ({
       p: [camera.position.x, camera.position.y, camera.position.z],
@@ -717,6 +719,12 @@ async function init() {
       camera.position.set(p[0], p[1], p[2]);
       orbit.target.set(t[0], t[1], t[2]);
       orbit.update();
+    },
+    // 楼板基准面（本层地面 y）。legacy 的 floorView.getFloorTop 返回 level.y + 半板厚，
+    // 新页取 floorBaseY(index)，两者差 0.15m，对 A13-3「眼高 +1.6m 看墙板交接」无影响。
+    floorTop: (floorId) => {
+      const i = model.floors.findIndex((f) => f.id === floorId);
+      return i < 0 ? null : floorBaseY(i);
     },
   };
 }
