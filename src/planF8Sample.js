@@ -40,6 +40,24 @@ function indexOf(poly, point) {
   return poly.findIndex(([x, y]) => x === point[0] && y === point[1]);
 }
 
+function walkableEdge(block, toWorld, canWalk) {
+  const candidates = [];
+  for (let i = 0; i < block.outer.length; i += 1) {
+    const a = block.outer[i];
+    const b = block.outer[(i + 1) % block.outer.length];
+    const wa = toWorld(a);
+    const wb = toWorld(b);
+    for (const [from, to] of [[wa, wb], [wb, wa]]) {
+      const edge = edgeOf(from, to);
+      if (edge.length < 0.9) continue;
+      if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) continue;
+      candidates.push(edge);
+    }
+  }
+  candidates.sort((a, b) => b.length - a.length);
+  return candidates[0] || null;
+}
+
 function railingSpans(a, b, opening) {
   if (!opening) return [[a, b]];
   const { from, to, width } = opening;
@@ -138,24 +156,45 @@ function addWalkway(group, overhead, ground, ceilingY, toWorld, canWalk) {
 function addFrontages(group, blocks, ground, toWorld, canWalk) {
   const frames = [];
   const infills = [];
+  const drawings = [];
+  const covered = new Set();
+
   for (const { id, from, to } of FRONTAGES) {
     const block = blocks.find((item) => item.id === id && item.kind === 'unit');
     if (!block) continue;
+
+    let edge = null;
     const start = indexOf(block.outer, from);
-    if (start < 0 || indexOf(block.outer, to) !== (start + 1) % block.outer.length) continue;
-    let edge = edgeOf(toWorld(from), toWorld(to));
-    if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) edge = edgeOf(toWorld(to), toWorld(from));
-    if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) {
-      // 模型候选门点附近可能没有走廊；找这间铺位其他朝向走廊的边，不穿过店铺放照片。
-      const candidates = block.outer.flatMap((a, i) => {
-        const b = block.outer[(i + 1) % block.outer.length];
-        return [edgeOf(toWorld(a), toWorld(b)), edgeOf(toWorld(b), toWorld(a))];
-      }).filter((candidate) => candidate.length >= 0.6 &&
-        canWalk(...candidate.point(candidate.length / 2, 0.45), 0.18));
-      candidates.sort((a, b) => b.length - a.length);
-      edge = candidates[0];
-      if (!edge) continue;
+    if (start >= 0 && indexOf(block.outer, to) === (start + 1) % block.outer.length) {
+      edge = edgeOf(toWorld(from), toWorld(to));
+      if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) {
+        edge = edgeOf(toWorld(to), toWorld(from));
+      }
+      if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) edge = null;
     }
+
+    // 模型候选门点附近可能没有走廊；改找这间铺位朝向公共走廊的最长边，
+    // 不穿过店铺把照片贴到背面。
+    if (!edge) edge = walkableEdge(block, toWorld, canWalk);
+    if (!edge) continue;
+
+    drawings.push({ id, edge });
+    covered.add(id);
+  }
+
+  // 8F 店铺名称相对完整。没有现场门头照片的已命名店铺也生成文字门面，
+  // 让楼层呈现为商场走廊，而不是裸露体块。
+  for (const [id, data] of Object.entries(names.blocks)) {
+    if (!data.name || data.kind !== 'shop' || covered.has(id)) continue;
+    const block = blocks.find((item) => item.id === id && item.kind === 'unit');
+    if (!block) continue;
+    const edge = walkableEdge(block, toWorld, canWalk);
+    if (!edge) continue;
+    drawings.push({ id, edge });
+    covered.add(id);
+  }
+
+  for (const { id, edge } of drawings) {
     const { length } = edge;
     // 预览机位从门面沿走廊一侧退开，逐点检查可站性；给导览使用，不改变碰撞或路径终点。
     let view = null;
@@ -193,13 +232,16 @@ function addFrontages(group, blocks, ground, toWorld, canWalk) {
         photo.userData = { kind: 'plan-f8-storefront-photo', blockId: id, source: PHOTO_SOURCES[id], position: 'model-candidate' };
         group.add(photo);
       }
-      const map = createSignTexture({ name: names.blocks[id].name }, [256, 64]);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.18, 0.49), new THREE.MeshBasicMaterial({ map }));
-      const [x, z] = edge.point(length / 2, 0.111);
-      sign.position.set(x, ground + 2.9, z);
-      sign.rotation.y = edge.angle + Math.PI;
-      sign.userData = { kind: 'plan-f8-shop-sign', blockId: id };
-      group.add(sign);
+      const name = names.blocks[id]?.name;
+      if (name) {
+        const map = createSignTexture({ name }, [256, 64]);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.18, 0.49), new THREE.MeshBasicMaterial({ map }));
+        const [x, z] = edge.point(length / 2, 0.111);
+        sign.position.set(x, ground + 2.9, z);
+        sign.rotation.y = edge.angle + Math.PI;
+        sign.userData = { kind: 'plan-f8-shop-sign', blockId: id };
+        group.add(sign);
+      }
     }
     group.userData.frontages.push(id);
   }

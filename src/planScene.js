@@ -242,15 +242,18 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     // 地板 = 本层轮廓 − 大 void（中庭/空地开洞）
     let holes = 0;
     const holesPoly = [];
+    const atriums = [];
     const slabShape = new THREE.Shape();
     hull.forEach(([wx, wz], i) => (i === 0 ? slabShape.moveTo(wx, -wz) : slabShape.lineTo(wx, -wz)));
     slabShape.closePath();
     for (const b of blocks) {
-      const atrium = b.id === MAIN_ATRIUM[floor] || b.id === SOUTH_ATRIUM[floor];
+      const primaryAtrium = b.id === MAIN_ATRIUM[floor];
+      const atrium = primaryAtrium || b.id === SOUTH_ATRIUM[floor];
       if (b.kind !== 'void' || (!atrium && b.areaPx <= VOID_HOLE_MIN)) continue;
       holes += 1;
       const world = b.outer.map(([px, py]) => { const [wx, wz] = planToWorld([px, py]); return [wx + dx, wz - dz]; });
       holesPoly.push(world);
+      if (atrium) atriums.push({ id: b.id, poly: world, primary: primaryAtrium });
       if (atrium) addAtriumTrim(fg, world, y, m);
       const hole = new THREE.Path();
       world.forEach(([wx, wz], i) => (i === 0 ? hole.moveTo(wx, -wz) : hole.lineTo(wx, -wz)));
@@ -304,7 +307,10 @@ export function buildPlanFloors(plans, { align = null } = {}) {
 
     fg.visible = false;
     group.add(fg);
-    const floorModel = { id: floor, index, y, group: fg, ceiling, units, hull, align: off || null, holes, holesPoly };
+    const floorModel = {
+      id: floor, index, y, group: fg, ceiling, units, hull, align: off || null,
+      holes, holesPoly, atriums,
+    };
     floors.push(floorModel);
     if (floor === 'f8') {
       const sample = buildF8Sample({
@@ -523,6 +529,89 @@ export function startPointOf(model, floorId) {
     }
   }
   return best ? [best.x, best.z] : [cx, cz];
+}
+
+function polygonCenter(poly) {
+  return poly.reduce((sum, [x, z]) => ({ x: sum.x + x / poly.length, z: sum.z + z / poly.length }),
+    { x: 0, z: 0 });
+}
+
+function clearViewToAtrium(model, floorId, from, atrium) {
+  const target = polygonCenter(atrium.poly);
+  const dx = target.x - from.x;
+  const dz = target.z - from.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 1.2) return false;
+  for (let travelled = 0.6; travelled < distance; travelled += 0.45) {
+    const x = from.x + dx * travelled / distance;
+    const z = from.z + dz * travelled / distance;
+    // The aimed ray reaches the open void just after the walkable rim; stop
+    // checking there instead of treating the intentional hole as a blocker.
+    if (pointInPolygon(x, z, atrium.poly) || distToPolygon(x, z, atrium.poly) < 0.65) return true;
+    if (!isWalkable(model, floorId, x, z, 0.12)) return false;
+  }
+  return true;
+}
+
+/**
+ * First-person entry pose. Keep the tested walkable start point when its sight
+ * line reaches the main atrium; otherwise walk around that atrium and choose a
+ * clear, adjacent public-corridor point. The target is the atrium itself so a
+ * floor never opens facing a storefront photo wall.
+ */
+export function firstPersonPoseOf(model, floorId) {
+  const f = model.floors.find((it) => it.id === floorId);
+  if (!f) return null;
+  const [startX, startZ] = startPointOf(model, floorId);
+  const atrium = f.atriums?.find((item) => item.primary) ?? f.atriums?.[0] ?? null;
+  if (!atrium) {
+    const center = polygonCenter(f.hull);
+    return {
+      x: startX, z: startZ,
+      lookAt: { x: center.x, y: f.y + SLAB_T + EYE_H * 0.78, z: center.z },
+      source: 'floor-center',
+    };
+  }
+
+  const center = polygonCenter(atrium.poly);
+  const start = { x: startX, z: startZ };
+  if (clearViewToAtrium(model, floorId, start, atrium)) {
+    return {
+      ...start,
+      lookAt: { x: center.x, y: f.y + SLAB_T + EYE_H * 0.72, z: center.z },
+      source: `start:${atrium.id}`,
+    };
+  }
+
+  const candidates = [];
+  for (let i = 0; i < atrium.poly.length; i += 1) {
+    const a = atrium.poly[i];
+    const b = atrium.poly[(i + 1) % atrium.poly.length];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const length = Math.hypot(dx, dz);
+    if (length < 0.5) continue;
+    const nx = dz / length;
+    const nz = -dx / length;
+    for (const n of [-1, 1]) {
+      for (const offset of [1.0, 1.5, 2.2, 3.1]) {
+        const point = {
+          x: (a[0] + b[0]) / 2 + nx * n * offset,
+          z: (a[1] + b[1]) / 2 + nz * n * offset,
+        };
+        if (!isWalkable(model, floorId, point.x, point.z, 0.42)) continue;
+        if (!clearViewToAtrium(model, floorId, point, atrium)) continue;
+        candidates.push({ ...point, distance: Math.hypot(point.x - startX, point.z - startZ) });
+      }
+    }
+  }
+  candidates.sort((a, b) => a.distance - b.distance);
+  const best = candidates[0] ?? start;
+  return {
+    x: best.x, z: best.z,
+    lookAt: { x: center.x, y: f.y + SLAB_T + EYE_H * 0.72, z: center.z },
+    source: `atrium-rim:${atrium.id}`,
+  };
 }
 
 export function polyArea(poly) {

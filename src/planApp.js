@@ -11,7 +11,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { buildScene } from './scene.js';
 import {
-  buildPlanFloors, setPlanLayout, startPointOf, planToWorld,
+  buildPlanFloors, setPlanLayout, firstPersonPoseOf, planToWorld,
   FLOOR_H, SLAB_T, EYE_H, floorBaseY,
 } from './planScene.js';
 // 看板与搜索（数据联动 / 决策闭环）：页面换成新建模后这两个入口一度只剩 /legacy.html，
@@ -49,6 +49,7 @@ const ui = {
   escalatorFromFirstBtn: document.getElementById('escalator-first-btn'),
   adjacentEscalatorBtn: document.getElementById('escalator-adjacent-btn'),
   findEscalatorBtn: document.getElementById('find-escalator-btn'),
+  recenterBtn: document.getElementById('recenter-btn'),
   cutBtn: document.getElementById('cut-btn'),
 };
 
@@ -304,9 +305,11 @@ function renderFloorBar() {
 function placeFirstPerson(floorId) {
   const f = model.floors.find((it) => it.id === floorId);
   if (!f) return;
-  const [x, z] = startPointOf(model, floorId);
-  camera.position.set(x, f.y + SLAB_T + EYE_H, z);
-  camera.lookAt(x, f.y + SLAB_T + EYE_H, z - 6);
+  const pose = firstPersonPoseOf(model, floorId);
+  if (!pose) return;
+  camera.position.set(pose.x, f.y + SLAB_T + EYE_H, pose.z);
+  camera.lookAt(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+  orbit.target.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
 }
 
 function setViewMode(mode, { preservePose = false } = {}) {
@@ -323,7 +326,7 @@ function setViewMode(mode, { preservePose = false } = {}) {
     applyLayout();
     if (!preservePose) placeFirstPerson(currentFloor);
     ui.viewBtn.textContent = '切换到总览';
-    setMessage('第一人称：<strong>拖动画面</strong>转头，WASD 走动；也可单击画面锁定鼠标，Esc 退出');
+    setMessage('第一人称：<strong>左拖转头</strong>，WASD / 方向键走动，E 乘梯；Esc 返回总览');
   } else {
     pointer.unlock();
     orbit.enabled = true;
@@ -347,10 +350,10 @@ function updateFirstPerson(dt) {
   forward.normalize();
   const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
   const move = new THREE.Vector3();
-  if (keys.has('KeyW')) move.add(forward);
-  if (keys.has('KeyS')) move.sub(forward);
-  if (keys.has('KeyD')) move.add(right);
-  if (keys.has('KeyA')) move.sub(right);
+  if (keys.has('KeyW') || keys.has('ArrowUp')) move.add(forward);
+  if (keys.has('KeyS') || keys.has('ArrowDown')) move.sub(forward);
+  if (keys.has('KeyD') || keys.has('ArrowRight')) move.add(right);
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) move.sub(right);
   if (move.lengthSq() === 0) return;
   move.normalize().multiplyScalar(speed);
 
@@ -497,6 +500,14 @@ function bindUI() {
     const result = guide?.walkToEscalator?.(currentFloor, { x: camera.position.x, z: camera.position.z });
     if (!result?.ok) setMessage(result?.reason || '本层扶梯路线待核');
   });
+  ui.recenterBtn?.addEventListener('click', () => {
+    if (guide?.isAnimating()) stopGuide();
+    guide?.cancel();
+    keys.clear();
+    if (viewMode !== 'firstPerson') setViewMode('firstPerson');
+    else placeFirstPerson(currentFloor === 'all' ? 'f1' : currentFloor);
+    setMessage(`已回到 <strong>${currentFloor === 'all' ? 'F1' : currentFloor.toUpperCase()}</strong> 中庭机位；左拖转头，WASD / 方向键走动`);
+  });
   ui.walkPreviewBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     if (!selectedStore) { setMessage('请先搜索并选择目标店铺'); return; }
@@ -559,11 +570,12 @@ function bindUI() {
     if (suppressLockClick) { suppressLockClick = false; return; }
     if (viewMode === 'firstPerson' && !pointer.isLocked) pointer.lock();
   });
+  // Pointer lock may be unavailable in embedded browsers. Losing it must not
+  // silently eject the user from first person; drag-look remains available.
   pointer.addEventListener('unlock', () => {
-    if (viewMode === 'firstPerson' && !guide?.isAnimating()) {
-      guide?.cancel();
-      setViewMode('orbit');
-    }
+    dragLook = null;
+    keys.clear();
+    canvas.focus();
   });
   window.addEventListener('keydown', (e) => {
     if (e.target?.matches?.('input, textarea, select')) return;
