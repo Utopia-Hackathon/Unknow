@@ -139,21 +139,36 @@ async function main() {
     width: opts.width, height: opts.height, deviceScaleFactor: 1, mobile: false,
   });
 
-  // —— 等应用就绪：__view 与 __sceneReport 同时存在才算铺完 ——
+  // —— 等应用就绪：__view 必到；legacy 另有 __sceneReport、新页另有 __scene3d ——
   const ready = await (async () => {
     for (let i = 0; i < 60; i++) {
-      const ok = await evaluate('!!window.__view && !!window.__sceneReport').catch(() => false);
+      const ok = await evaluate('!!window.__view && (!!window.__sceneReport || !!window.__scene3d)').catch(() => false);
       if (ok) return true;
       await sleep(500);
     }
     return false;
   })();
   if (!ready) {
-    console.error('[FATAL] 页面 30s 内没有铺完（window.__view / __sceneReport 缺失）。');
-    console.error('提示：本脚本只适用于旧演示页 legacy.html（新建模主场景没有 __view 钩子）。');
-    console.error('      起始页请开 http://127.0.0.1:4173/legacy.html?debug=1，或用 --url legacy 指定目标页。');
+    console.error('[FATAL] 页面 30s 内没有铺完（window.__view 缺失，或既无 __sceneReport 也无 __scene3d）。');
+    console.error('提示：脚本支持两页——新页开 http://127.0.0.1:4173/?debug=1（A13 自 12-03 起在新页取证），');
+    console.error('      旧演示页开 http://127.0.0.1:4173/legacy.html?debug=1，或用 --url 指定目标页。');
     process.exit(2);
   }
+
+  // 两页适配：legacy 有 __view.floorView（旧楼层视图模块），新页走 __scene3d.setFloor / __view.getFloor。
+  // 由页面能力决定，不靠 URL 判断——这样 --url 传哪个都能跑。
+  const pageKind = await evaluate(`window.__view.floorView ? 'legacy' : 'plan'`);
+  console.log(`[info] 页面类型：${pageKind}`);
+  const setFloor = (id) => evaluate(`(() => {
+    const v = window.__view;
+    if (v.floorView && typeof v.floorView.setFloor === 'function') { v.floorView.setFloor(${JSON.stringify(id)}); return 'legacy'; }
+    window.__scene3d.setFloor(${JSON.stringify(id)});
+    return 'plan';
+  })()`);
+  const getFloor = () => evaluate(`(() => {
+    const v = window.__view;
+    return v.floorView && typeof v.floorView.getFloor === 'function' ? v.floorView.getFloor() : v.getFloor();
+  })()`);
 
   const env = await evaluate(`(() => {
     const c = document.createElement('canvas');
@@ -173,7 +188,11 @@ async function main() {
   await sleep(600);
 
   const fps = async () => evaluate(`(window.__perf ? window.__perf.stats().fpsMedian : null)`);
-  const floorTop = async (id) => evaluate(`window.__view.floorView.getFloorTop(${JSON.stringify(id)})`);
+  const floorTop = async (id) => evaluate(`(() => {
+    const v = window.__view;
+    if (v.floorView && typeof v.floorView.getFloorTop === 'function') return v.floorView.getFloorTop(${JSON.stringify(id)});
+    return typeof v.floorTop === 'function' ? v.floorTop(${JSON.stringify(id)}) : null;
+  })()`);
   const setPose = async (p, t) => {
     await evaluate(`window.__view.setPose([${p.join(',')}], [${t.join(',')}])`);
     await sleep(opts.settle);
@@ -181,7 +200,7 @@ async function main() {
 
   // ── A13-1 / A13-2：四向外观 + 俯视 ─────────────────────────────
   // 机位相对体块中心（≈2,-1），半径 62–70m、高 20–24m：四个面都要看全，且不贴到墙上。
-  await evaluate(`window.__view.floorView.setFloor('all')`);
+  await setFloor('all');
   await sleep(400);
   const VIEWS = [
     { name: 'a13-1-exterior-south', p: [2, 22, 74], t: [2, -4, 0], why: '主入口面（南）' },
@@ -200,11 +219,8 @@ async function main() {
 
   // ── A13-3：进入楼内，贴外墙走三面，看有没有透空/穿模 ─────────────
   // 单层视图 + 第一人称：eye = 楼板顶 + 1.6m，站位离外墙 1–2m（贴墙走）。
-  await evaluate(`(() => {
-    const btn = [...document.querySelectorAll('#floor-bar button')].find((b) => b.textContent.includes('8F'));
-    if (btn) btn.click();
-    return !!btn;
-  })()`);
+  // 用 setFloor 辅助函数切层：新页楼层按钮文字是「F8」（不是「8F」），按 textContent 找会落空。
+  await setFloor('f8');
   await sleep(600);
   await evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('切换到第一人称'));
@@ -228,7 +244,7 @@ async function main() {
   }
 
   // ── A13-5 行为层：1–5F 铺位点了不该出店卡 ──────────────────────
-  await evaluate(`window.__view.floorView.setFloor('f1')`);
+  await setFloor('f1');
   await sleep(500);
   const panelBefore = await evaluate(`document.getElementById('panel')?.innerHTML || ''`);
   const clickRes = await send('Input.dispatchMouseEvent', {
@@ -254,15 +270,23 @@ async function main() {
   })()`));
 
   // ── A13-4：从主入口连续走到 8F（不切层），途中取样 ────────────────
-  await evaluate(`window.__view.floorView.setFloor('all')`);
+  // 注意：这一项的判据是「从入口连续上行」，不是「楼层变成 f8」。
+  // 新页若 1F 真实入口坐标未对位（#181），fromEntrance 会 ok:false、只显示「路线待核」；
+  // 此时若照旧去点搜索结果，pickStore 会走 flyToStore（点店跳门口），楼层一样变 f8，
+  // 于是「跳转」被当成「连续上行」——这是假绿。所以必须先确认真的开跑了导览。
+  await setFloor('all');
   await sleep(400);
   await setPose([2, 22, 74], [2, -4, 0]);
-  await evaluate(`(() => {
-    const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('从入口出发'));
-    if (b) b.click();
+  const entranceClicked = await evaluate(`(() => {
+    const b = document.getElementById('entrance-btn')
+      || [...document.querySelectorAll('button')].find((x) => /从入口出发|从 1F 出发/.test(x.textContent));
+    if (!b) return false;
+    b.click();
     return true;
   })()`);
   await sleep(300);
+  // 注意两步：入口按钮只是「进入入口模式」，还要搜索并点选目标店才真正开跑（两页都是）。
+  // 所以先点按钮 → 搜店 → 点结果，再判断是不是「从入口连续上行」。
   await evaluate(`(() => {
     const i = document.getElementById('search-input');
     i.value = '巴奴';
@@ -276,15 +300,39 @@ async function main() {
     if (r) r.click();
     return !!r;
   })()`);
+  await sleep(200);
+  // 区分「从入口连续上行」vs「点店瞬移」：
+  //   - 真导览：刚开始，相机仍在低层（1F 附近 y≈1.8），且 animating=true；
+  //   - 新页 pickStore 走 flyToStore：相机瞬间到目标层（f8 y≈29），animating 可能已结束。
+  // 只判 animating 会两边都误判（flyToStore 也是瞬时动画），所以加「相机还在低层」。
+  const probe = JSON.parse(await evaluate(`JSON.stringify({
+    animating: window.__view.getAnimating?.() === true,
+    y: window.__view.getPose().p[1],
+    panel: (document.getElementById('panel')?.textContent || '').trim().slice(0, 80)
+  })`) || '{}');
+  // 判据只用「相机还在低层」：legacy 的 __view 没有 getAnimating（只有 scene/camera/orbit/getPose），
+  // 依赖它会两边都判 false。而 y 两页都有：真导览刚起步在 1F（y≈1.8），点店瞬移已到目标层（f8 y≈29）。
+  const rideStarted = !!entranceClicked && Number.isFinite(Number(probe.y)) && Number(probe.y) < 12;
+  let rideSkip = null;
+  // 这两个在 if/else 之外也要用（manifest.checks 与收尾打印），所以提前声明。
+  const rideShots = [];
+  let endFloor = 'all';
+  if (!rideStarted) {
+    rideSkip = {
+      clickedEntranceButton: !!entranceClicked,
+      animating: probe.animating === true,
+      cameraY: Number(probe.y),
+      panel: await evaluate(`document.getElementById('panel')?.textContent?.trim().slice(0, 160) || ''`),
+    };
+    console.warn('[skip] A13-4 未启动「从入口」导览，已跳过途中取证与到站图（避免把 flyToStore 当连续上行）：', rideSkip.panel);
+  } else {
   // 途中取证：每 0.6s 采一次 floor + 位姿，前 6 次各落一张图，楼层一到目标就停。
   // 轮询必须与采样同一次读取（#133，2026-12-02）：此前是「先拍 6 张、再开始等楼层」，
   // 页面其它状态把楼层占住后会打印「终点 f8」，而 7 张图字节完全相同——证据看着过了，其实没走。
-  const rideShots = [];
-  let endFloor = 'all';
   const rideDeadline = Date.now() + 30000;
   for (let i = 0; Date.now() < rideDeadline; i++) {
     await sleep(600);
-    const floor = await evaluate(`window.__view.floorView.getFloor()`);
+    const floor = await getFloor();
     const pose = await evaluate(`JSON.stringify(window.__view.getPose())`);
     let name = null;
     if (i < 6) {
@@ -303,8 +351,18 @@ async function main() {
   }
   await sleep(800);
   await shot('a13-4-arrive');
-  const arrivePanel = await evaluate(`document.getElementById('panel')?.textContent?.trim().slice(0, 120) || ''`);
-  await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('从入口出发')); if (b) b.click(); return true; })()`);
+  }
+  const arrivePanel = rideStarted
+    ? await evaluate(`document.getElementById('panel')?.textContent?.trim().slice(0, 120) || ''`)
+    : (rideSkip?.panel || '');
+  if (rideStarted) {
+    await evaluate(`(() => {
+      const b = document.getElementById('entrance-btn')
+        || [...document.querySelectorAll('button')].find((x) => /从入口出发|从 1F 出发/.test(x.textContent));
+      if (b) b.click();
+      return true;
+    })()`);
+  }
 
   // 收尾：把页面还原到「全部视图 + 总览」，否则紧接着跑 check-acceptance-cdp 会因为
   // 还在第一人称而误报 A01（层按钮在第一人称下不接管镜头）。探针默认假设页面是刚加载的。
@@ -314,7 +372,7 @@ async function main() {
     return true;
   })()`);
   await sleep(400);
-  await evaluate(`window.__view.floorView.setFloor('all')`);
+  await setFloor('all');
   await sleep(400);
 
   const manifest = {
@@ -327,6 +385,8 @@ async function main() {
       a13_5_noStoreCardOn1F: noStoreCard,
       a13_5_storeIdMeshesByFloor: storeIdByFloor,
       a13_5_panelBefore: panelBefore.slice(0, 200),
+      a13_4_started: rideStarted,
+      a13_4_skip: rideSkip,
       a13_4_finalFloor: endFloor,
       a13_4_arrivePanel: arrivePanel,
       consoleErrors: errors,
@@ -342,11 +402,18 @@ async function main() {
   console.log(`A13-5 带 storeId 的体块按层分布：${JSON.stringify(storeIdByFloor)}`);
   const rideFloors = [...new Set(rideShots.map((r) => r.floor))];
   const ridePoses = new Set(rideShots.map((r) => JSON.stringify(r.pose?.p || [])));
-  console.log(`A13-4 入口连续导航：floor ${rideFloors.join(' → ') || '—'}｜采样 ${rideShots.length} 次 / 30s｜不同位姿 ${ridePoses.size}`);
+  if (!rideStarted) {
+    console.log(`A13-4 入口连续导航：SKIP（未启动，不产出证据）——${rideSkip?.panel || '原因未取到'}`);
+    console.log('       未启动时不再点搜索结果，避免 flyToStore 跳门口被误读成「连续上行」。');
+  } else {
+    console.log(`A13-4 入口连续导航：floor ${rideFloors.join(' → ') || '—'}｜采样 ${rideShots.length} 次 / 30s｜不同位姿 ${ridePoses.size}`);
+  }
   console.log(`控制台错误：${errors.length ? errors.length + ' 条\n  ' + errors.join('\n  ') : '0 条'}`);
   console.log(`渲染器：${env.renderer}`);
-  if (endFloor === 'all' || !endFloor) console.log('注意：30s 内没落到目标层，入口导航可能中断——看 a13-4-ride-* 图。');
-  if (ridePoses.size < 3) console.log('注意：途中位姿几乎不变（<3 个）——入口导览没在走，读 manifest.ride 的 panel 文案。');
+  if (rideStarted) {
+    if (endFloor === 'all' || !endFloor) console.log('注意：30s 内没落到目标层，入口导航可能中断——看 a13-4-ride-* 图。');
+    if (ridePoses.size < 3) console.log('注意：途中位姿几乎不变（<3 个）——入口导览没在走，读 manifest.ride 的 panel 文案。');
+  }
 
   process.exit(0);
 }
