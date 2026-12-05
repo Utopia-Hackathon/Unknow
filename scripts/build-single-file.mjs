@@ -25,6 +25,12 @@ async function main() {
   if (!chunk) throw new Error('rolldown produced no chunk');
 
   let html = source.replace(scripts[0].line, '');
+  // 根入口用这段脚本把 file:// 重定向到 dist/；单文件交付会离开 dist，
+  // 必须清掉，否则双击改名后的独立文件会再次寻找不存在的 ./dist/index.html。
+  html = html.replace(/<script id="root-file-redirect">[\s\S]*?<\/script>\s*/, '');
+  if (html.includes('id="root-file-redirect"')) {
+    throw new Error('standalone HTML still contains the root file:// redirect');
+  }
   html = html.replace(/<link[^>]+rel="modulepreload"[^>]*>/g, '');
   for (const style of styles) {
     const css = readFileSync(resolve(dist, 'assets', style.file), 'utf8').replace(/<\/style/gi, '<\\/style');
