@@ -161,8 +161,13 @@ export function createPlanGuide({
     };
   }
 
-  function pose(point, next = point, followSlope = false) {
+  function pose(point, next = point, followSlope = false, explicitLookAt = null) {
     camera.position.set(point.x, point.y + EYE_H, point.z);
+    if (explicitLookAt) {
+      camera.lookAt(explicitLookAt.x, explicitLookAt.y, explicitLookAt.z);
+      controls?.target?.set(explicitLookAt.x, explicitLookAt.y, explicitLookAt.z);
+      return;
+    }
     const dx = next.x - point.x;
     const dz = next.z - point.z;
     const distance = Math.hypot(dx, dz);
@@ -233,8 +238,35 @@ export function createPlanGuide({
       ok: false,
       reason: startOnFirst ? '1F 模型走廊到目标的扶梯路线未连通' : '请切换到 4F、6F 或 8F 试乘',
     };
-    const sequence = rideSequence(actions);
+    let sequence = rideSequence(actions);
     if (!sequence.length) return { ok: false, reason: '已到试走终点' };
+    if (store && destination?.blockCenter) {
+      const stand = standOff(model, destination.floor, destination);
+      const tail = buildSameFloorRoute(
+        model,
+        destination.floor,
+        { x: destination.x, z: destination.z },
+        { x: stand.x, z: stand.z },
+      ).map((point) => ({ ...point, y: destination.y }));
+      const last = tail.at(-1) || destination;
+      const tailPhases = tail.slice(1).map((point, index) => {
+        const from = tail[index];
+        return {
+          stage: 'walk',
+          from,
+          to: point,
+          seconds: Math.hypot(point.x - from.x, point.y - from.y, point.z - from.z) / 2,
+        };
+      });
+      tailPhases.push({
+        stage: 'arrive',
+        from: last,
+        to: last,
+        seconds: 0.45,
+        lookAt: stand.lookAt,
+      });
+      sequence = [...sequence, ...tailPhases];
+    }
     cancel();
     drawPath([sequence[0].from, ...sequence.map(({ to }) => to)]);
     pose(sequence[0].from, sequence[0].to);
@@ -251,6 +283,7 @@ export function createPlanGuide({
   const stageText = {
     walk: '沿走廊步行', call: '呼梯并等候', open: '等厅门开启',
     board: '登梯', close: '等轿厢关门', ride: '乘梯中', exit: '出梯',
+    arrive: '到达店铺门口',
   };
 
   function finishPhysical() {
@@ -287,7 +320,12 @@ export function createPlanGuide({
       const { from, to } = part;
       const point = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t,
         z: from.z + (to.z - from.z) * t };
-      pose(point, to, part.device === 'escalator' && part.stage === 'ride');
+      pose(
+        point,
+        to,
+        part.device === 'escalator' && part.stage === 'ride',
+        part.lookAt,
+      );
       if (t < 1) return true;
       physical.index += 1;
       physical.elapsed = 0;

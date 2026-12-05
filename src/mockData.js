@@ -51,6 +51,41 @@ export const CATALOG_NO_COORDS = [
   { name: '玩心小镇', note: '8 周年营销场景，非常驻店铺', source: 'E26' },
 ];
 
+function normalizeStoresPayload(data) {
+  if (!Array.isArray(data?.stores) || !Array.isArray(data?.floors)) return null;
+  const floorIds = new Set(data.floors.map((floor) => floor?.id).filter(Boolean));
+  if (!floorIds.size) return null;
+
+  const validStore = (store) => {
+    if (!store?.id || !store.name || !store.floor || !floorIds.has(store.floor)) return false;
+    const hasX = Number.isFinite(store.x);
+    const hasZ = Number.isFinite(store.z);
+    if (hasX && hasZ) {
+      return !!store.entrance
+        && Number.isFinite(store.entrance.x)
+        && Number.isFinite(store.entrance.z);
+    }
+    // 导览牌名录：明确标为无坐标、无门口点，并写清用途；只供搜索，不进几何/导航。
+    return store.x === null
+      && store.z === null
+      && store.entrance === null
+      && typeof store.coordNote === 'string'
+      && store.coordNote.trim().length > 0;
+  };
+  if (!data.stores.every(validStore)) return null;
+
+  const floors = data.floors.map((floor) => {
+    const y = Number.isFinite(floor.y)
+      ? floor.y
+      : (Number.isFinite(floor.level) ? (floor.level - 6) * 4 : NaN);
+    return { ...floor, y };
+  });
+  if (!floors.every((floor) => Number.isFinite(floor.y))) return null;
+  return { floors, stores: data.stores };
+}
+
+export { normalizeStoresPayload };
+
 // 优先读 B 产出的 data/stores.json；不存在或格式不对时回退到占位数据。
 // __HAS_STORES_DATA__ 由 vite.config.js 在启动/构建时注入（见 define）：
 // 文件不在时直接跳过请求，避免线上留一条无法 catch 的 404。
@@ -61,20 +96,8 @@ export async function loadStores() {
   if (inlineNode) {
     try {
       const data = JSON.parse(inlineNode.textContent);
-      const floorIds = new Set((data.floors || []).map((f) => f.id));
-      const valid = Array.isArray(data.stores) && Array.isArray(data.floors)
-        && data.stores.every((s) => s.id && s.name && s.floor && s.entrance
-          && Number.isFinite(s.x) && Number.isFinite(s.z)
-          && floorIds.has(s.floor));
-      if (valid) {
-        const floors = data.floors.map((f) => {
-          const y = Number.isFinite(f.y) ? f.y : (Number.isFinite(f.level) ? (f.level - 6) * 4 : NaN);
-          return { ...f, y };
-        });
-        if (floors.every((f) => Number.isFinite(f.y))) {
-          return { floors, stores: data.stores, source: 'file' };
-        }
-      }
+      const normalized = normalizeStoresPayload(data);
+      if (normalized) return { ...normalized, source: 'file' };
     } catch (error) {
       console.error('[stores] 内嵌点位数据解析失败，回退 fetch', error);
     }
@@ -86,26 +109,8 @@ export async function loadStores() {
     const res = await fetch(`${import.meta.env.BASE_URL}data/stores.json`);
     if (res.ok) {
       const data = await res.json();
-      const floorIds = new Set((data.floors || []).map((f) => f.id));
-      const valid = Array.isArray(data.stores) && Array.isArray(data.floors)
-        && data.stores.every((s) => s.id && s.name && s.floor && s.entrance
-          && Number.isFinite(s.x) && Number.isFinite(s.z)
-          && floorIds.has(s.floor));
-      if (valid) {
-        // 契约示例里 floors 只有 level、没有 y；场景代码（floorView / guide）按 y 放楼板。
-        // 这里兜底推算：y = (level - 6) * 4，与占位数据 6F=0 / 7F=4 / 8F=8 一致。
-        // 文件里显式给了 y 就以文件为准——现场测过的值更可信。
-        const floors = data.floors.map((f) => {
-          const hasY = Number.isFinite(f.y);
-          const y = hasY ? f.y : (Number.isFinite(f.level) ? (f.level - 6) * 4 : NaN);
-          if (!Number.isFinite(y)) console.warn(`[stores] 楼层 ${f.id} 缺 y 且 level 非法，已回退占位数据`);
-          return { ...f, y };
-        });
-        if (!floors.every((f) => Number.isFinite(f.y))) {
-          return { floors: FLOORS, stores: STORES, source: 'mock' };
-        }
-        return { floors, stores: data.stores, source: 'file' };
-      }
+      const normalized = normalizeStoresPayload(data);
+      if (normalized) return { ...normalized, source: 'file' };
       console.warn('[stores] data/stores.json 字段校验未通过，已回退占位数据');
     }
   } catch {

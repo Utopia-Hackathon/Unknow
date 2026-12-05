@@ -56,6 +56,7 @@ const ui = {
 };
 
 let stores = [];
+let allStores = [];   // 含「只供搜索、无坐标」的名录条目（#170）
 let floorView;
 let shell;
 let guide;
@@ -320,7 +321,7 @@ function showResult(result) {
 
 function doSearch() {
   const q = ui.searchInput?.value || '';
-  showResult(searchStores(q, stores, CATALOG_NO_COORDS, SELECTABLE_LEVELS));
+  showResult(searchStores(q, allStores, CATALOG_NO_COORDS, SELECTABLE_LEVELS));
 }
 
 function setViewMode(mode) {
@@ -519,7 +520,10 @@ function onCanvasClick(ev) {
 
 async function init() {
   const loaded = await loadStores();
-  stores = loaded.stores;
+  // 名录里「只供搜索」的条目（x/z 为 null，coordNote 说明原因）不进几何/引擎，
+  // 否则 floorView / registerPoints / 引擎会拿到 NaN 坐标。
+  allStores = loaded.stores;
+  stores = allStores.filter((s) => Number.isFinite(s.x) && Number.isFinite(s.z));
 
   // 楼层来自 building.LEVELS（8 层场景层），不再用 stores.json 的 floors 建楼板；
   // 那份只列 6–8F，是「点位层」表。点位必须落在它声明的楼层上，这里先校验。
