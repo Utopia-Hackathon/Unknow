@@ -1,0 +1,234 @@
+{
+  "what": "A13 整栋楼外观完整性 · 浏览器层取证（C 侧，不替代 A 的独立复核）",
+  "capturedAt": "2026-12-05T17:05:43.116Z",
+  "env": {
+    "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x00008A56) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "dpr": 1.0000000149011612,
+    "url": "http://127.0.0.1:4174/?debug=1"
+  },
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "poses": [
+    {
+      "name": "a13-1-exterior-south",
+      "p": [
+        2,
+        22,
+        74
+      ],
+      "t": [
+        2,
+        -4,
+        0
+      ],
+      "why": "主入口面（南）",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-1-exterior-east",
+      "p": [
+        76,
+        22,
+        2
+      ],
+      "t": [
+        2,
+        -4,
+        0
+      ],
+      "why": "东立面",
+      "fps": 59.5
+    },
+    {
+      "name": "a13-1-exterior-north",
+      "p": [
+        2,
+        22,
+        -76
+      ],
+      "t": [
+        2,
+        -4,
+        0
+      ],
+      "why": "北立面",
+      "fps": 59.2
+    },
+    {
+      "name": "a13-1-exterior-west",
+      "p": [
+        -70,
+        22,
+        2
+      ],
+      "t": [
+        2,
+        -4,
+        0
+      ],
+      "why": "西立面",
+      "fps": 59.5
+    },
+    {
+      "name": "a13-1-exterior-ne",
+      "p": [
+        58,
+        26,
+        -58
+      ],
+      "t": [
+        2,
+        -6,
+        0
+      ],
+      "why": "东北角（斜看两面墙的接缝）",
+      "fps": 59.5
+    },
+    {
+      "name": "a13-2-roof-top",
+      "p": [
+        2,
+        96,
+        6
+      ],
+      "t": [
+        2,
+        -4,
+        -1
+      ],
+      "why": "俯视看屋顶是否露天",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-3-inside-south-wall",
+      "p": [
+        2,
+        29.6,
+        7
+      ],
+      "t": [
+        2,
+        28.5,
+        18.4
+      ],
+      "why": "南墙与楼板交接（主入口一侧，看有没有空带）",
+      "fps": 60.1
+    },
+    {
+      "name": "a13-3-inside-east-wall",
+      "p": [
+        19,
+        29.6,
+        -2
+      ],
+      "t": [
+        29,
+        28.5,
+        -5
+      ],
+      "why": "东墙与楼板交接",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-3-inside-north-wall",
+      "p": [
+        2,
+        29.6,
+        -11
+      ],
+      "t": [
+        2,
+        28.5,
+        -21.5
+      ],
+      "why": "北墙与楼板交接",
+      "fps": 59.9
+    },
+    {
+      "name": "a13-3-inside-atrium",
+      "p": [
+        2,
+        29.6,
+        6
+      ],
+      "t": [
+        6,
+        28.4,
+        -4
+      ],
+      "why": "中庭边俯看（栏杆/洞口）",
+      "fps": 59.9
+    }
+  ],
+  "checks": {
+    "a13_5_noStoreCardOn1F": true,
+    "a13_5_storeIdMeshesByFloor": {},
+    "a13_5_panelBefore": "已切到 <strong>F1</strong>（第一人称，WASD 走动）",
+    "a13_4_started": false,
+    "a13_4_skip": {
+      "clickedEntranceButton": true,
+      "animating": false,
+      "cameraY": 84.89529999999999,
+      "panel": "巴奴毛肚火锅F8 · 火锅数据待补：该店在新平面上还没有命名块。未使用示意坐标硬落，暂只切层看门店卡"
+    },
+    "a13_4_finalFloor": "all",
+    "a13_4_arrivePanel": "巴奴毛肚火锅F8 · 火锅数据待补：该店在新平面上还没有命名块。未使用示意坐标硬落，暂只切层看门店卡",
+    "consoleErrors": []
+  },
+  "ride": [],
+  "shots": [
+    {
+      "name": "a13-1-exterior-south",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-1-exterior-south.png",
+      "bytes": 115989
+    },
+    {
+      "name": "a13-1-exterior-east",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-1-exterior-east.png",
+      "bytes": 108887
+    },
+    {
+      "name": "a13-1-exterior-north",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-1-exterior-north.png",
+      "bytes": 102505
+    },
+    {
+      "name": "a13-1-exterior-west",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-1-exterior-west.png",
+      "bytes": 111910
+    },
+    {
+      "name": "a13-1-exterior-ne",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-1-exterior-ne.png",
+      "bytes": 227344
+    },
+    {
+      "name": "a13-2-roof-top",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-2-roof-top.png",
+      "bytes": 169079
+    },
+    {
+      "name": "a13-3-inside-south-wall",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-3-inside-south-wall.png",
+      "bytes": 76351
+    },
+    {
+      "name": "a13-3-inside-east-wall",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-3-inside-east-wall.png",
+      "bytes": 65887
+    },
+    {
+      "name": "a13-3-inside-north-wall",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-3-inside-north-wall.png",
+      "bytes": 112700
+    },
+    {
+      "name": "a13-3-inside-atrium",
+      "file": "D:\\WorkBuddyData\\tmp-a13out2\\a13-3-inside-atrium.png",
+      "bytes": 72358
+    }
+  ]
+}
