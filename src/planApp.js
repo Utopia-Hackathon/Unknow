@@ -88,6 +88,8 @@ let dashboard = null;
 let guide = null;
 let namesByFloor = {};
 let shellCut = false;     // 剖切开关：true 时收起外壳，露出室内
+let manualTour = null;
+let firstPersonSnapshot = null;
 const keys = new Set();
 let dragLook = null;
 let suppressLockClick = false;
@@ -152,14 +154,22 @@ function drawGuidePath(points) {
   if (!points || points.length < 2) return;
   guideOverlay = new THREE.Group();
   guideOverlay.userData.kind = 'plan-guide-overlay';
-  const lineMat = new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.9 });
-  const nodeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  // 路线需要在楼板、屋顶和店铺体块之外持续可读；总览时用户从任意角度都应能看见。
+  const lineMat = new THREE.LineBasicMaterial({
+    color: 0xfbbf24, transparent: true, opacity: 0.94, depthTest: false, depthWrite: false,
+  });
+  const nodeMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15, depthTest: false, depthWrite: false,
+  });
   const nodeGeo = new THREE.SphereGeometry(0.22, 10, 8);
   const verts = points.map((p) => new THREE.Vector3(p.x, (p.y ?? 0) + 0.12, p.z));
-  guideOverlay.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(verts), lineMat));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(verts), lineMat);
+  line.renderOrder = 1000;
+  guideOverlay.add(line);
   for (const p of points) {
     const node = new THREE.Mesh(nodeGeo, nodeMat);
     node.position.set(p.x, (p.y ?? 0) + 0.12, p.z);
+    node.renderOrder = 1001;
     guideOverlay.add(node);
   }
   scene.add(guideOverlay);
@@ -313,28 +323,51 @@ function placeFirstPerson(floorId) {
 }
 
 function setViewMode(mode, { preservePose = false } = {}) {
+  const previousMode = viewMode;
   viewMode = mode;
   if (mode === 'firstPerson') {
     orbit.enabled = false;
     // 第一人称站在楼内；保留完整外壳只会看到内表面，必须先露出当前层。
     ensureInteriorView();
     if (currentFloor === 'all') {
-      currentFloor = model.floors[0].id;
+      currentFloor = firstPersonSnapshot?.floor ?? model.floors[0].id;
       guide?.setVisibleFloor?.(currentFloor);
       highlightFloorButton(currentFloor);
     }
     applyLayout();
-    if (!preservePose) placeFirstPerson(currentFloor);
+    const restoreManualPose = manualTour?.active && firstPersonSnapshot?.floor === currentFloor;
+    if (restoreManualPose) {
+      camera.position.copy(firstPersonSnapshot.position);
+      camera.quaternion.copy(firstPersonSnapshot.quaternion);
+      orbit.target.copy(firstPersonSnapshot.target);
+    } else if (!preservePose) {
+      placeFirstPerson(currentFloor);
+    }
     ui.viewBtn.textContent = '切换到总览';
     setMessage('第一人称：<strong>左拖转头</strong>，WASD / 方向键走动，E 乘梯；Esc 返回总览');
   } else {
+    if (previousMode === 'firstPerson') {
+      // 手动路线切到总览时必须保留楼层与机位，回第一人称才能沿原路线继续。
+      firstPersonSnapshot = {
+        floor: currentFloor === 'all' ? (manualTour?.currentFloor ?? model.floors[0].id) : currentFloor,
+        position: camera.position.clone(),
+        quaternion: camera.quaternion.clone(),
+        target: orbit.target.clone(),
+      };
+    }
+    if (currentFloor !== 'all') {
+      currentFloor = 'all';
+      guide?.setVisibleFloor?.(currentFloor);
+      highlightFloorButton(currentFloor);
+    }
     pointer.unlock();
     orbit.enabled = true;
     applyLayout();
-    frameFloor(currentFloor === 'all' ? model.floors[0].id : currentFloor);
-    if (currentFloor !== 'all') frameFloor(currentFloor);
+    frameAll();
     ui.viewBtn.textContent = '切换到第一人称';
-    setMessage('总览：拖拽旋转，滚轮缩放');
+    setMessage(manualTour?.active
+      ? '总览：拖拽旋转，滚轮缩放；黄色路线会穿过楼板保持可见，切回第一人称可继续走'
+      : '总览：拖拽旋转，滚轮缩放');
   }
 }
 
@@ -451,28 +484,66 @@ function doSearch() {
 function stopGuide() {
   const status = guide?.cancel();
   setMessage(status === 'landing' ? '正在乘梯，到站后交还控制' : '已取消导览，可自由查看');
+  syncManualTourStatus();
 }
 
-function startPhysicalRoute(manual = false) {
+function syncManualTourStatus() {
+  const status = guide?.manualTourStatus?.();
+  manualTour = status?.active ? status : null;
+  if (ui.manualRouteBtn) {
+    ui.manualRouteBtn.textContent = manualTour ? '停止手动路线' : '沿路线手动走';
+    ui.manualRouteBtn.classList.toggle('tour-active', !!manualTour);
+    ui.manualRouteBtn.setAttribute('aria-pressed', manualTour ? 'true' : 'false');
+  }
+  return manualTour;
+}
+
+function showModelEntranceInfo() {
+  const floor = 'F1';
+  setMessage(
+    '<strong>1F 模型入口</strong><br/>'
+    + '起点取自主走廊南缘的可走模型点，门洞精确位置仍待现场核对。<br/>'
+    + `<span class="dim">${floor} 选好目标店后，点击“沿路线手动走”：WASD 到梯口，按 E 乘梯，逐层到 8F；总览可查看同一路线。</span>`
+  );
+}
+
+function startManualRoute() {
   if (guide?.isAnimating()) { stopGuide(); return; }
-  ensureInteriorView();
-  const result = guide?.fromEntrance(selectedStore, { manual });
-  if (!result?.ok) {
-    setMessage(`<strong>路线待核</strong><br/><span class="dim">${result?.reason || '导览未就绪'}</span>`);
+  if (manualTour) {
+    guide?.cancel();
+    manualTour = null;
+    syncManualTourStatus();
+    setMessage('已停止手动跨层路线，可重新搜索目标店后开始');
     return;
   }
-  setMessage(manual ? '沿路线步行，靠近下一处梯口后按 E' : '开始从 1F 入口导览');
-  if (!manual) ui.entranceBtn.textContent = '停止导览';
+  if (!selectedStore) {
+    setMessage('<strong>请先选择目标店</strong><br/><span class="dim">可搜索“太二”等已命名店铺，再点“沿路线手动走”。</span>');
+    return;
+  }
+  ensureInteriorView();
+  guide?.cancel();
+  const result = guide?.startManualTour?.(selectedStore);
+  if (!result?.ok) {
+    setMessage(`<strong>手动路线未就绪</strong><br/><span class="dim">${result?.reason || '导航模块未就绪'}</span>`);
+    return;
+  }
+  syncManualTourStatus();
+  const targetFloor = String(result.targetFloor || selectedStore.floor || '').toUpperCase();
+  setMessage(
+    `<strong>从 1F 模型入口走向 ${selectedStore.name}</strong><br/>`
+    + `目标 ${targetFloor}。沿黄色路线走，靠近梯口按 <strong>E</strong>；`
+    + '到站后继续自行前往下一段扶梯。<br/>'
+    + '<span class="dim">入口为模型走廊点，非现场核验门洞；可用“切换到总览”查看完整路线，再切回继续。</span>'
+  );
 }
 
 function bindUI() {
   ui.viewBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
-    guide?.cancel();
     setViewMode(viewMode === 'orbit' ? 'firstPerson' : 'orbit');
   });
-  ui.entranceBtn?.addEventListener('click', () => startPhysicalRoute());
-  ui.manualRouteBtn?.addEventListener('click', () => startPhysicalRoute(true));
+  ui.entranceBtn?.addEventListener('click', showModelEntranceInfo);
+  ui.manualRouteBtn?.addEventListener('click', startManualRoute);
   ui.escalatorBtn?.addEventListener('click', () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     ensureInteriorView();
@@ -684,14 +755,12 @@ async function init() {
   if (params.get('dash') === '1') dashboard.open();
 
   const clock = new THREE.Clock();
-  let wasAnimating = false;
   function animate(ts) {
     const dt = Math.min(clock.getDelta(), 0.05);
     perf.frame(ts);
     const animating = guide?.update(dt) || false;
+    syncManualTourStatus();
     updateTransferHint(dt, animating);
-    if (wasAnimating && !animating && ui.entranceBtn) ui.entranceBtn.textContent = '从 1F 出发';
-    wasAnimating = animating;
     if (!animating) updateFirstPerson(dt); // 导览接管相机时不跑 WASD，避免打架
     if (viewMode === 'orbit' && !animating) orbit.update();
     renderer.render(scene, camera);
@@ -701,6 +770,9 @@ async function init() {
 
   window.__scene3d = { model, scene, camera, setFloor, setViewMode, planToWorld, floorBaseY };
   window.__guide = guide;
+  window.__manualTour = {
+    getStatus: () => syncManualTourStatus(),
+  };
   window.__perf = perf;
   // 楼板基准面（本层地面 y）。legacy 的 floorView.getFloorTop 返回 level.y + 半板厚，
   // 新页取 floorBaseY(index)，两者差 0.15m，对 A13-3「眼高 +1.6m 看墙板交接」无影响。
