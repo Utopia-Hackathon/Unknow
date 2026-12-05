@@ -357,7 +357,9 @@ export function buildPlanFloors(plans, { align = null } = {}) {
   commonHull.forEach(([wx, wz], i) => (i === 0 ? roofShape.moveTo(wx, -wz) : roofShape.lineTo(wx, -wz)));
   roofShape.closePath();
   const roofGeo = new THREE.ShapeGeometry(roofShape);
-  roofGeo.rotateX(Math.PI / 2);
+  // roofShape 的二维 y 是 -世界 z，旋转方向须与楼板一致。
+  // 反向旋转会把屋面沿 z 轴镜像，露出屋顶和外墙之间的缺口。
+  roofGeo.rotateX(-Math.PI / 2);
   const roof = new THREE.Mesh(roofGeo, new THREE.MeshStandardMaterial({ color: 0xc7c2b8, roughness: 0.95, side: THREE.DoubleSide }));
   roof.position.y = totalH + 0.06; // 抬 6cm：避开 8F 店铺顶面（同高会 z-fighting）
   roof.userData = { kind: 'plan-roof' };
@@ -442,7 +444,13 @@ function czOf(hull) { return hull.reduce((s, p) => s + p[1], 0) / hull.length; }
 export function setPlanLayout(model, floorId, { firstPerson = false, all = false } = {}) {
   const target = model.floors.find((f) => f.id === floorId);
   for (const escalator of model.escalatorMeshes || []) {
-    escalator.visible = all || escalator.userData.floors.includes(floorId);
+    const endpoints = (escalator.userData.floors || [])
+      .map((id) => model.floors.findIndex((floor) => floor.id === id));
+    const targetIndex = target ? model.floors.indexOf(target) : -1;
+    // 跨两层扶梯在中间楼层同样可见；只检查起终层会让扶梯在中间层消失。
+    escalator.visible = all || (targetIndex >= 0 && endpoints.length === 2 &&
+      endpoints.every((index) => index >= 0) &&
+      targetIndex >= Math.min(...endpoints) && targetIndex <= Math.max(...endpoints));
   }
   for (const f of model.floors) {
     const on = all ? true : (target ? f.id === target.id : false);

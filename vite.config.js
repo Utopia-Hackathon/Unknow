@@ -6,6 +6,15 @@ const STORES_JSON = resolve(process.cwd(), 'data/stores.json');
 const TEXTURE_ROOT = resolve(process.cwd(), 'public/assets/zhenghongcheng');
 // 现场原图（证据，不直接进场景）与归一幅（交付贴图，512×384）两个目录都要扫。
 const TEXTURE_DIRS = ['field-1129', 'storefront-normalized'];
+const PLAN_PHOTO_FILES = { b011: 's02.webp', b004: 's03.webp', b010: 's05.webp' };
+
+// Embed only named, sourced demonstration photos so standalone file:// works offline.
+function inlinePlanPhotos() {
+  return Object.fromEntries(Object.entries(PLAN_PHOTO_FILES).flatMap(([blockId, file]) => {
+    const path = resolve(TEXTURE_ROOT, 'storefront-normalized', file);
+    return existsSync(path) ? [[blockId, `data:image/webp;base64,${readFileSync(path).toString('base64')}`]] : [];
+  }));
+}
 
 // 11-29 现场门头图的实际到货清单。
 // 交付贴图由 textureManifest.js 的 normFile 指向 storefront-normalized/*.webp（归一幅），
@@ -106,6 +115,7 @@ export default defineConfig({
   define: {
     __HAS_STORES_DATA__: JSON.stringify(existsSync(STORES_JSON)),
     __FIELD_TEXTURE_FILES__: JSON.stringify(listFieldTextures()),
+    __PLAN_STOREFRONT_PHOTOS__: JSON.stringify(inlinePlanPhotos()),
   },
   plugins: [copyDataDir(), inlinePlanData(), inlineStoresData()],
   build: {

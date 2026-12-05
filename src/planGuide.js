@@ -98,7 +98,7 @@ export function createPlanGuide({
         blockCenter: doorToWorld(block?.centroid, align?.[floor]) };
     }
     const t = doorTargetOf(model, floor, plan, align?.[floor], match.id, namesByFloor[floor]?.blocks);
-    if (!t.ok) return { ok: false, reason: t.reason };
+    if (!t.ok) return { ok: false, reason: t.reason, floor, match };
     return { ...t, store, match };
   }
 
@@ -209,14 +209,49 @@ export function createPlanGuide({
     return planned;
   }
 
+  function nearbyTransfer(floor, position) {
+    if (isAnimating()) return null;
+    if (manualTrip) {
+      return transport.nearby(floor, position).find((candidate) => manualTrip.actions.includes(candidate)) ?? null;
+    }
+    return transport.nearby(floor, position, { preview: true })[0] ?? null;
+  }
+
   function boardNearby(floor, position) {
-    if (!manualTrip || physical) return false;
-    const transfer = transport.nearby(floor, position).find((candidate) => manualTrip.actions.includes(candidate));
+    const transfer = nearbyTransfer(floor, position);
     if (!transfer) return false;
     const from = { ...position, floor, y: transfer.from.y };
-    const actions = [{ kind: 'walk', points: [from, transfer.from] }, transfer];
-    physical = { sequence: rideSequence(actions), index: 0, elapsed: 0, manual: true };
+    const sequence = rideSequence([{ kind: 'walk', points: [from, transfer.from] }, transfer]);
+    if (!manualTrip) {
+      clearOverlay();
+      drawPath([sequence[0].from, ...sequence.map(({ to }) => to)]);
+      physical = { sequence, index: 0, elapsed: 0, preview: '扶梯试乘' };
+    } else {
+      physical = { sequence, index: 0, elapsed: 0, manual: true };
+    }
     return true;
+  }
+
+  function walkToEscalator(floor, position) {
+    if (isAnimating()) return { ok: false, reason: '请先结束当前导览' };
+    const distance = ({ from }) => Math.hypot(position.x - from.x, position.z - from.z);
+    const choices = transport.previews.filter(({ from }) => from.floor === floor)
+      .sort((a, b) => distance(a) - distance(b));
+    for (const { from, to, phases } of choices) {
+      const points = buildSameFloorRoute(model, floor, position, from).map((point) => ({ ...point, y: from.y }));
+      if (!points.length) continue;
+      const belt = phases[0].to;
+      const sequence = rideSequence([{ kind: 'walk', points }]);
+      sequence.push({
+        stage: 'arrive', from, to: from, seconds: 0.25,
+        lookAt: { x: belt.x, y: from.y + EYE_H - 0.45, z: belt.z },
+      });
+      cancel();
+      drawPath(points);
+      physical = { sequence, index: 0, elapsed: 0, approachFloor: to.floor };
+      return { ok: true };
+    }
+    return { ok: false, reason: '当前位置没有可走到的扶梯入口，可换一段走廊再试' };
   }
 
   function previewEscalator(floor, { startOnFirst = false, store = null, adjacentOnly = false } = {}) {
@@ -287,15 +322,35 @@ export function createPlanGuide({
   };
 
   function finishPhysical() {
-    const { manual, cancelled, store, preview, previewTarget } = physical;
+    const { manual, cancelled, store, preview, previewTarget, approachFloor } = physical;
     physical = null;
     onShellCut?.(false);
     if (!manual || cancelled) clearOverlay();
     if (cancelled) onManualStart?.();
     onMessage?.(cancelled ? '已到安全平台，可继续手动漫游' :
+      approachFloor ? `到达扶梯入口，按 E 乘梯到 ${approachFloor.toUpperCase()}` :
       previewTarget ? `已到达 ${previewTarget} 的模型门口候选` :
-        preview ? '已到达扶梯试乘平台（模型拟合）' :
+        preview ? '已到达扶梯平台（模型拟合），可拖动转头、WASD 继续走' :
         manual ? '已下梯，继续沿路线步行' : `已到达 ${store.name} 顾客入口`);
+  }
+
+  // 到站保持原地，优先沿出梯方向看向可继续行走的空间。
+  function faceLandingWalkway(from, to) {
+    const heading = Math.atan2(to.z - from.z, to.x - from.x);
+    const turns = [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180];
+    for (const distance of [3, 1.5, 0.75]) {
+      for (const turn of turns) {
+        const angle = heading + turn * Math.PI / 180;
+        const ahead = {
+          x: to.x + Math.cos(angle) * distance,
+          z: to.z + Math.sin(angle) * distance,
+        };
+        if (canWalkSegment(model, to.floor, to, ahead)) {
+          pose(to, { ...ahead, y: to.y });
+          return;
+        }
+      }
+    }
   }
 
   function updatePhysical(dt) {
@@ -311,7 +366,8 @@ export function createPlanGuide({
           onFloorChange?.('all', true);
           onShellCut?.(true);
         }
-        onMessage?.(physical.preview ? `${physical.preview}（模型拟合） · ${stageText[part.stage]}` : stageText[part.stage]);
+        onMessage?.(physical.approachFloor ? '正沿本层走廊前往扶梯入口' :
+          physical.preview ? `${physical.preview}（模型拟合） · ${stageText[part.stage]}` : stageText[part.stage]);
       }
       const time = Math.min(remaining, part.seconds - physical.elapsed);
       physical.elapsed += time;
@@ -332,6 +388,9 @@ export function createPlanGuide({
       if (part.lands) {
         onFloorChange?.(to.floor, true);
         onShellCut?.(false);
+        if (part.device === 'escalator' && (physical.cancelled || physical.index === physical.sequence.length)) {
+          faceLandingWalkway(from, to);
+        }
         if (physical.cancelled) {
           finishPhysical();
           return false;
@@ -345,17 +404,20 @@ export function createPlanGuide({
   function flyToStore(store) {
     if (physical) return { ok: false, reason: '当前正在导览' };
     const r = resolveTarget(store);
-    if (!r.ok) return r;
-    const y = floorBaseY(floorOrder(r.floor) - 1);
-    // 退后站定：镜头看店面，而不是贴脸看门口那面墙。
-    const stand = standOff(model, r.floor, { ...r, y });
+    const floor = model.floors.find(({ id }) => id === r.floor);
+    const facade = floor?.group?.children.find(({ userData }) => userData.kind === 'plan-f8-sample');
+    const view = facade?.userData.frontageViews?.[r.match?.id];
+    if (!r.ok && !view) return r;
+    const y = floor.y;
+    // 有样板门面时从走廊正面取景；其余店沿模型门口候选点退后取景。
+    const stand = view ?? standOff(model, r.floor, { ...r, y });
     const point = {
-      x: stand.x, z: stand.z, y: y + PATH_LIFT, floor: r.floor,
+      x: stand.x, z: stand.z, y: y + SLAB_T, floor: r.floor,
       lookAt: stand.lookAt,
       store,
     };
     if (visibleFloor !== 'all' && visibleFloor !== r.floor) onFloorChange?.(r.floor);
-    return { ok: startRide([point], { finalFloor: r.floor, label: store.name }), target: { ...r, stand } };
+    return { ok: startRide([point], { finalFloor: r.floor, label: store.name }), target: { ...r, stand }, frontage: Boolean(view) };
   }
 
   /** 同层导览：两店之间（都在 f8 已命名）沿走廊折线走。 */
@@ -470,7 +532,9 @@ export function createPlanGuide({
   }
 
   return {
-    fromEntrance, previewFromCorridor, previewEscalator, previewWalkToStore, flyToStore, guideBetween, resolveTarget, boardNearby,
+    fromEntrance, previewFromCorridor, previewEscalator, previewWalkToStore, flyToStore, guideBetween,
+    resolveTarget, boardNearby, walkToEscalator,
+    nearbyTransferFloor: (floor, position) => nearbyTransfer(floor, position)?.to.floor ?? null,
     update, isAnimating, cancel, setPathFactory,
     setVisibleFloor: (id) => { visibleFloor = id; },
   };

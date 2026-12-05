@@ -3,12 +3,21 @@ import names from '../data/plans/f8/names.json' with { type: 'json' };
 import { addBoxes } from './planMesh.js';
 import { createSignTexture } from './texturePipeline.js';
 
+const PHOTO_SOURCES = {
+  b011: 'field-1129/s02-taier.webp',
+  b004: 'field-1129/s03-manyu.webp',
+  b010: 'field-1129/s05-panggeliang.webp',
+};
+const PHOTOS = typeof __PLAN_STOREFRONT_PHOTOS__ === 'undefined' ? {} : __PLAN_STOREFRONT_PHOTOS__;
+
 // 12-02 标注平面：w001 南边经西南转角，门面为选定轮廓，实际门洞待核。
 // 采用源图顶点定位。将来 #141 重描时，旧锚点消失就不放这组构件。
 const ATRIUM = { id: 'w001', from: [2.302, -13.263], to: [14.125, -11.045] };
 const FRONTAGES = [
   { id: 'b011', from: [3.943, -4.397], to: [3.12, -6.939] },
   { id: 'b003', from: [12.238, -6.122], to: [12.154, -3.736] },
+  { id: 'b004', from: [13.756, -30.962], to: [11.868, -31.292] },
+  { id: 'b010', from: [-25.417, 13.879], to: [-26.072, 13.879] },
 ];
 
 function edgeOf(a, b) {
@@ -136,8 +145,27 @@ function addFrontages(group, blocks, ground, toWorld, canWalk) {
     if (start < 0 || indexOf(block.outer, to) !== (start + 1) % block.outer.length) continue;
     let edge = edgeOf(toWorld(from), toWorld(to));
     if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) edge = edgeOf(toWorld(to), toWorld(from));
-    if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) continue;
+    if (!canWalk(...edge.point(edge.length / 2, 0.45), 0.18)) {
+      // 模型候选门点附近可能没有走廊；找这间铺位其他朝向走廊的边，不穿过店铺放照片。
+      const candidates = block.outer.flatMap((a, i) => {
+        const b = block.outer[(i + 1) % block.outer.length];
+        return [edgeOf(toWorld(a), toWorld(b)), edgeOf(toWorld(b), toWorld(a))];
+      }).filter((candidate) => candidate.length >= 0.6 &&
+        canWalk(...candidate.point(candidate.length / 2, 0.45), 0.18));
+      candidates.sort((a, b) => b.length - a.length);
+      edge = candidates[0];
+      if (!edge) continue;
+    }
     const { length } = edge;
+    // 预览机位从门面沿走廊一侧退开，逐点检查可站性；给导览使用，不改变碰撞或路径终点。
+    let view = null;
+    for (let distance = 0.8; distance <= 5.001; distance += 0.2) {
+      const [x, z] = edge.point(length / 2, distance);
+      if (!canWalk(x, z, 0.35)) break;
+      const [lookX, lookZ] = edge.point(length / 2, 0.12);
+      view = { x, z, lookAt: { x: lookX, y: ground + 1.35, z: lookZ } };
+    }
+    if (view) group.userData.frontageViews[id] = view;
     infills.push(along(edge, length / 2, ground + 1.35, [length - 0.14, 2.45, 0.04], 0.033));
     for (const position of [0.12, length / 2, length - 0.12]) {
       frames.push(along(edge, position, ground + 1.38, [0.11, 2.72, 0.08], 0.059));
@@ -145,6 +173,26 @@ function addFrontages(group, blocks, ground, toWorld, canWalk) {
     frames.push(along(edge, length / 2, ground + 2.62, [length - 0.10, 0.20, 0.08], 0.059));
 
     if (typeof document !== 'undefined') {
+      // 照片与店名均有来源，门面仍使用模型候选位置。
+      // 数据 URL 随单文件一起交付，避免 file:// 下额外读取图片失败。
+      if (PHOTOS[id]) {
+        const map = new THREE.TextureLoader().load(PHOTOS[id]);
+        map.colorSpace = THREE.SRGBColorSpace;
+        if (id === 'b010') {
+          // 原照片右下角拍到了邻店，只取 512×384 归一图上胖哥俩的招牌区域。
+          map.offset.set(80 / 512, 1 - 318 / 384);
+          map.repeat.set(350 / 512, 137 / 384);
+        }
+        const photo = new THREE.Mesh(
+          new THREE.PlaneGeometry(length - 0.14, 2.45),
+          new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }),
+        );
+        const [x, z] = edge.point(length / 2, 0.12);
+        photo.position.set(x, ground + 1.35, z);
+        photo.rotation.y = edge.angle + Math.PI;
+        photo.userData = { kind: 'plan-f8-storefront-photo', blockId: id, source: PHOTO_SOURCES[id], position: 'model-candidate' };
+        group.add(photo);
+      }
       const map = createSignTexture({ name: names.blocks[id].name }, [256, 64]);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.18, 0.49), new THREE.MeshBasicMaterial({ map }));
       const [x, z] = edge.point(length / 2, 0.111);
@@ -170,7 +218,7 @@ export function buildF8Sample({ blocks, ground, ceilingY, toWorld, canWalk, hasA
   const end = indexOf(atrium.outer, ATRIUM.to);
   if (start < 0 || end <= start) return null;
   const group = new THREE.Group();
-  group.userData = { kind: 'plan-f8-sample', atrium: ATRIUM.id, frontages: [] };
+  group.userData = { kind: 'plan-f8-sample', atrium: ATRIUM.id, frontages: [], frontageViews: {} };
   const overhead = new THREE.Group();
   overhead.userData.kind = 'plan-f8-overhead';
   overhead.visible = false;
