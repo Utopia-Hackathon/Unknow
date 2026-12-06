@@ -105,10 +105,10 @@
       "note": ""
     },
     "b004": {
-      "name": null,
+      "name": "RED VICUTU",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "依据 floor-guide-6f.jpg：1号电梯厅南侧、JAKET L624 北侧横向铺区；与本平面 b012 相邻关系对应。模型落位为相对方位判读，非现场门口实测。"
     },
     "b005": {
       "name": null,
@@ -135,10 +135,10 @@
       "note": ""
     },
     "b009": {
-      "name": null,
+      "name": "柳真真",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "依据 floor-guide-6f.jpg：JAKET L624 和白玉串城沿中间走廊向南依次排列；b009 在 b012、b014 南侧。模型落位为相对方位判读，非现场门口实测。"
     },
     "b010": {
       "name": null,
@@ -166,10 +166,10 @@
       "note": ""
     },
     "b014": {
-      "name": null,
+      "name": "白玉串城",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "依据 floor-guide-6f.jpg：位于 JAKET L624 与柳真真之间；本块 b014 位于已命名 b012 与 b009 之间。模型落位为相对方位判读，非现场门口实测。"
     },
     "b015": {
       "name": null,
@@ -238,16 +238,16 @@
       "note": ""
     },
     "b026": {
-      "name": null,
+      "name": "HLA",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "依据 floor-guide-6f.jpg：主中庭北侧、沙驰 L601 西侧，跨过通道与 LILANZ 相望；模型落位为相对方位判读，非现场门口实测。"
     },
     "b027": {
-      "name": null,
+      "name": "LILANZ",
       "photo": null,
       "kind": "shop",
-      "note": ""
+      "note": "依据 floor-guide-6f.jpg：主中庭西北侧，邻近 GXG、隔通道面对 HLA；模型落位为相对方位判读，非现场门口实测。"
     },
     "b028": {
       "name": null,

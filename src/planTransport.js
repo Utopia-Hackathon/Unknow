@@ -79,7 +79,8 @@ function transferFor(model, align, record, modelFit = false) {
     motion('board', from, enter, WALK_SPEED), motion('ride', enter, exit, 0.65),
     motion('exit', exit, to, WALK_SPEED),
   ];
-  return { id: record.id, kind: record.kind, from, to, phases };
+  return { id: record.id, kind: record.kind, from, to, phases,
+    ...(modelFit ? { modelFit: true, evidence: record.evidence || null } : {}) };
 }
 
 function pointsOnFloor(points, y) {
@@ -96,7 +97,8 @@ export function createPlanTransport(model, align = {}, data = {}) {
     if (point && door.blockId) doors.set(`${point.floor}:${door.blockId}`, point);
   }
   const transfers = entries('transfers').map((entry) => transferFor(model, align, entry)).filter(Boolean);
-  const previews = (model.escalatorPreviews || []).map((entry) => transferFor(model, align, entry, true)).filter(Boolean);
+  const previews = [...(model.escalatorPreviews || []), ...(model.liftPreviews || [])]
+    .map((entry) => transferFor(model, align, entry, true)).filter(Boolean);
 
   function nearby(floor, position, { preview = false } = {}) {
     const distance = ({ from }) => Math.hypot(position.x - from.x, position.z - from.z);
@@ -152,10 +154,13 @@ export function createPlanTransport(model, align = {}, data = {}) {
     return routeWith(from, to, allowed);
   }
 
-  function previewRoute(floor, { origin, destination, adjacentOnly = false, longOnly = false } = {}) {
-    const choices = previews.filter(({ from, to }) => {
+  function previewRoute(floor, {
+    origin, destination, adjacentOnly = false, longOnly = false, ascendingOnly = false, kind = 'escalator',
+  } = {}) {
+    const choices = previews.filter(({ from, to, kind: candidateKind }) => {
       const adjacent = Math.abs(from.y - to.y) <= FLOOR_H + EPSILON;
-      return (!adjacentOnly || adjacent) && (!longOnly || !adjacent);
+      return (!kind || candidateKind === kind) && (!adjacentOnly || adjacent) && (!longOnly || !adjacent) &&
+        (!ascendingOnly || to.y > from.y);
     });
     const lowest = choices.reduce((best, option) => !best || option.from.y < best.from.y ? option : best, null);
     const startFloor = floor === 'all' ? lowest?.from.floor : floor;

@@ -16,5 +16,8 @@ export function addBoxes(group, kind, material, boxes) {
   });
   mesh.instanceMatrix.needsUpdate = true;
   mesh.userData.kind = kind;
+  if (boxes.some(({ blockId }) => blockId)) {
+    mesh.userData.blockIds = boxes.map(({ blockId }) => blockId);
+  }
   group.add(mesh);
 }

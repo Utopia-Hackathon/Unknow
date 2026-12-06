@@ -29,12 +29,17 @@ import { canWalkSegment } from './planWalking.js';
 import { matchStoreToBlock, planShopBlocks } from './planNavigation.js';
 import navigation from '../data/plans/NAVIGATION.json';
 import { addPlanEscalators } from './planEscalators.js';
+import { addPlanEntrance } from './planEntrance.js';
+import { addPlanLifts } from './planLifts.js';
+import { createPlanLiftRide } from './planLiftRide.js';
 
 const canvas = document.getElementById('scene');
 canvas.tabIndex = 0;
 const ui = {
   floorBar: document.getElementById('floor-bar'),
   viewBtn: document.getElementById('view-btn'),
+  flightBtn: document.getElementById('flight-btn'),
+  flightLevel: document.getElementById('flight-level'),
   panel: document.getElementById('panel'),
   badge: document.getElementById('badge'),
   searchInput: document.getElementById('search-input'),
@@ -49,6 +54,8 @@ const ui = {
   escalatorFromFirstBtn: document.getElementById('escalator-first-btn'),
   adjacentEscalatorBtn: document.getElementById('escalator-adjacent-btn'),
   findEscalatorBtn: document.getElementById('find-escalator-btn'),
+  findLiftBtn: document.getElementById('find-lift-btn'),
+  liftFloors: document.getElementById('lift-floors'),
   recenterBtn: document.getElementById('recenter-btn'),
   cutBtn: document.getElementById('cut-btn'),
 };
@@ -77,7 +84,7 @@ orbit.enableDamping = true;
 const pointer = new PointerLockControls(camera, renderer.domElement);
 
 let model = null;
-let viewMode = 'orbit';   // 'orbit' | 'firstPerson'
+let viewMode = 'orbit';
 let currentFloor = 'all';
 let stores = [];
 let allStores = [];   // 含「只供搜索、无坐标」的名录条目（#170）
@@ -86,13 +93,25 @@ let selectedStore = null;
 let loadSource = 'mock';
 let dashboard = null;
 let guide = null;
+let liftRide = null;
 let namesByFloor = {};
 let shellCut = false;     // 剖切开关：true 时收起外壳，露出室内
 let manualTour = null;
 let firstPersonSnapshot = null;
+let beforeFlight = null;
+const shopsByBlock = new Map();
 const keys = new Set();
-let dragLook = null;
-let suppressLockClick = false;
+const forward = new THREE.Vector3();
+const right = new THREE.Vector3();
+const move = new THREE.Vector3();
+const up = new THREE.Vector3(0, 1, 0);
+const dragRotation = new THREE.Euler(0, 0, 0, 'YXZ');
+const raycaster = new THREE.Raycaster();
+const clickPoint = new THREE.Vector2();
+const moveKeys = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'Space', 'KeyC',
+]);
+let pointerGesture = null;
 
 // 帧率监控（Issue #19 / E-03）：答辩画面不显示调试 HUD，?debug=1 才开；
 // check-fps.mjs 通过 window.__perf.dump() 取读数。降档只降像素比，不改交互。
@@ -130,18 +149,22 @@ Object.assign(transferHint.style, { position: 'absolute', left: '50%', bottom: '
   padding: '8px 14px', background: 'rgba(15,23,42,.92)', border: '1px solid #38bdf8', borderRadius: '8px',
   color: '#e2e8f0', pointerEvents: 'none', display: 'none' });
 document.body.appendChild(transferHint);
-let hintFloor = null;
+let previousHint = '';
 let hintCountdown = 0;
 function updateTransferHint(dt, animating) {
   hintCountdown -= dt;
   if (hintCountdown > 0) return;
   hintCountdown = 0.2;
-  const next = viewMode === 'firstPerson' && currentFloor !== 'all' && !animating
-    ? guide?.nearbyTransferFloor?.(currentFloor, { x: camera.position.x, z: camera.position.z }) ?? null : null;
-  if (next === hintFloor) return;
-  hintFloor = next;
-  transferHint.textContent = next ? `按 E 乘扶梯至 ${next.toUpperCase()}（模型示意）` : '';
-  transferHint.style.display = next ? 'block' : 'none';
+  let hint = '';
+  if (viewMode === 'firstPerson' && currentFloor !== 'all' && !animating) {
+    const next = guide?.nearbyTransferFloor(currentFloor, camera.position);
+    if (next) hint = `按 E 乘扶梯 → ${next.toUpperCase()}`;
+    else if (!manualTour && liftRide?.nearHall(currentFloor, camera.position)) hint = '按 E 呼梯 · 示意电梯厅';
+  }
+  if (hint === previousHint) return;
+  previousHint = hint;
+  transferHint.textContent = hint;
+  transferHint.style.display = hint ? 'block' : 'none';
 }
 function clearGuidePath() {
   if (!guideOverlay) return;
@@ -239,7 +262,7 @@ function frameFloor(floorId) {
 // ── 分层显示 ────────────────────────────────────────────
 function applyLayout() {
   if (!model) return;
-  if (currentFloor === 'all') {
+  if (currentFloor === 'all' || viewMode === 'flight') {
     setPlanLayout(model, null, { all: true });
   } else {
     setPlanLayout(model, currentFloor, { firstPerson: viewMode === 'firstPerson' });
@@ -250,20 +273,22 @@ function applyLayout() {
 
 function applyShellCut() {
   if (!model) return;
-  if (currentFloor === 'all') {
-    model.setShellCut(null);
-    return;
+  if (currentFloor === 'all' || viewMode === 'flight') {
+    model.setShellCut(shellCut || viewMode === 'flight' ? 0.01 : null);
+  } else {
+    const floorY = model.floors.find((f) => f.id === currentFloor)?.y ?? 0;
+    model.setShellCut(shellCut ? floorY : floorY + FLOOR_H);
   }
-  const floorY = model.floors.find((f) => f.id === currentFloor)?.y ?? 0;
-  // 单层默认只保留墙到本层顶面，隐藏高层与塔楼；开启剖切后再把本层以上的墙全部裁掉。
-  model.setShellCut(shellCut ? floorY : floorY + FLOOR_H);
+  if (ui.cutBtn) {
+    ui.cutBtn.textContent = shellCut ? '关闭剖切' : '剖切外壳';
+    ui.cutBtn.setAttribute('aria-pressed', String(shellCut));
+  }
 }
 
 function ensureInteriorView() {
   if (shellCut) return;
   shellCut = true;
   applyShellCut();
-  if (ui.cutBtn) ui.cutBtn.textContent = '关闭剖切';
 }
 
 function setFloor(floorId, { fromButton = true, preservePose = false } = {}) {
@@ -277,7 +302,7 @@ function setFloor(floorId, { fromButton = true, preservePose = false } = {}) {
   highlightFloorButton(floorId);
   if (viewMode === 'firstPerson' && floorId !== 'all' && !preservePose) {
     placeFirstPerson(floorId);
-  } else if (fromButton) {
+  } else if (fromButton && viewMode === 'orbit') {
     if (floorId === 'all') frameAll();
     else frameFloor(floorId);
   }
@@ -301,14 +326,22 @@ function renderFloorBar() {
     btn.type = 'button';
     btn.textContent = o.name;
     btn.dataset.floor = o.id;
-    btn.addEventListener('click', () => {
-      if (guide?.isAnimating()) { stopGuide(); return; }
-      guide?.cancel();
-      setFloor(o.id);
-    });
+    btn.addEventListener('click', () => showFloor(o.id));
     ui.floorBar.appendChild(btn);
   }
   highlightFloorButton(currentFloor);
+}
+
+function showFloor(floorId) {
+  if (holdViewForLift()) return;
+  if (guide?.isAnimating()) {
+    stopGuide();
+    if (guide.isAnimating()) return;
+  }
+  if (viewMode === 'flight') exitFlight();
+  // 查看楼层时保留手动路线和行走机位。
+  if ((manualTour || floorId === 'all') && viewMode === 'firstPerson') setViewMode('orbit');
+  setFloor(floorId);
 }
 
 // ── 第一人称 ────────────────────────────────────────────
@@ -322,77 +355,122 @@ function placeFirstPerson(floorId) {
   orbit.target.set(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
 }
 
-function setViewMode(mode, { preservePose = false } = {}) {
-  const previousMode = viewMode;
-  viewMode = mode;
-  if (mode === 'firstPerson') {
-    orbit.enabled = false;
-    // 第一人称站在楼内；保留完整外壳只会看到内表面，必须先露出当前层。
-    ensureInteriorView();
-    if (currentFloor === 'all') {
-      currentFloor = firstPersonSnapshot?.floor ?? model.floors[0].id;
-      guide?.setVisibleFloor?.(currentFloor);
-      highlightFloorButton(currentFloor);
-    }
-    applyLayout();
-    const restoreManualPose = manualTour?.active && firstPersonSnapshot?.floor === currentFloor;
-    if (restoreManualPose) {
-      camera.position.copy(firstPersonSnapshot.position);
-      camera.quaternion.copy(firstPersonSnapshot.quaternion);
-      orbit.target.copy(firstPersonSnapshot.target);
-    } else if (!preservePose) {
-      placeFirstPerson(currentFloor);
-    }
-    ui.viewBtn.textContent = '切换到总览';
-    setMessage('第一人称：<strong>左拖转头</strong>，WASD / 方向键走动，E 乘梯；Esc 返回总览');
-  } else {
-    if (previousMode === 'firstPerson') {
-      // 手动路线切到总览时必须保留楼层与机位，回第一人称才能沿原路线继续。
-      firstPersonSnapshot = {
-        floor: currentFloor === 'all' ? (manualTour?.currentFloor ?? model.floors[0].id) : currentFloor,
-        position: camera.position.clone(),
-        quaternion: camera.quaternion.clone(),
-        target: orbit.target.clone(),
-      };
-    }
-    if (currentFloor !== 'all') {
-      currentFloor = 'all';
-      guide?.setVisibleFloor?.(currentFloor);
-      highlightFloorButton(currentFloor);
-    }
-    pointer.unlock();
-    orbit.enabled = true;
-    applyLayout();
-    frameAll();
-    ui.viewBtn.textContent = '切换到第一人称';
-    setMessage(manualTour?.active
-      ? '总览：拖拽旋转，滚轮缩放；黄色路线会穿过楼板保持可见，切回第一人称可继续走'
-      : '总览：拖拽旋转，滚轮缩放');
-  }
+function capturePose() {
+  return {
+    floor: currentFloor,
+    position: camera.position.clone(),
+    quaternion: camera.quaternion.clone(),
+    target: orbit.target.clone(),
+  };
 }
 
-// 第一人称走路：分轴试探，撞到店铺/墙就沿墙滑
-function updateFirstPerson(dt) {
-  if (viewMode !== 'firstPerson') return;
-  if (currentFloor === 'all') return;
-  const speed = 4.2 * dt;
-  const forward = new THREE.Vector3();
+function restorePose(snapshot) {
+  camera.position.copy(snapshot.position);
+  camera.quaternion.copy(snapshot.quaternion);
+  orbit.target.copy(snapshot.target);
+}
+
+function updateViewButtons() {
+  ui.viewBtn.textContent = viewMode === 'orbit' ? '切换到第一人称' : '切换到总览';
+  ui.flightBtn.textContent = viewMode === 'flight' ? '退出自由飞行' : '自由飞行';
+  ui.flightBtn.setAttribute('aria-pressed', String(viewMode === 'flight'));
+  ui.flightLevel.hidden = viewMode !== 'flight';
+}
+
+function setViewMode(mode, { preservePose = false } = {}) {
+  const previousMode = viewMode;
+  if (previousMode === 'flight') {
+    exitFlight();
+    if (viewMode === mode && !preservePose) return;
+  }
+  keys.clear();
+  if (pointer.isLocked) pointer.unlock();
+  if (mode === 'orbit' && viewMode === 'firstPerson') firstPersonSnapshot = capturePose();
+  viewMode = mode;
+  orbit.enabled = mode === 'orbit';
+  if (mode === 'firstPerson') {
+    const saved = !preservePose && manualTour && firstPersonSnapshot;
+    const floor = saved?.floor || (currentFloor === 'all' ? model.floors[0].id : currentFloor);
+    setFloor(floor, { fromButton: false, preservePose: preservePose || Boolean(saved) });
+    if (saved) restorePose(saved);
+    setMessage('第一人称 · 左键拖动转头，WASD / 方向键走动，靠近梯口按 E；Esc 返回总览');
+  } else {
+    setFloor('all', { fromButton: false });
+    frameAll();
+    setMessage(manualTour
+      ? '总览 · 拖拽旋转，滚轮缩放。黄色路线保持可见，切回第一人称继续走。'
+      : '总览 · 拖拽旋转，滚轮缩放。选楼层后可点店铺体块。');
+  }
+  updateViewButtons();
+}
+
+function enterFlight() {
+  beforeFlight = { mode: viewMode, pose: capturePose() };
+  pointerGesture = null;
+  keys.clear();
+  if (pointer.isLocked) pointer.unlock();
+  if (viewMode === 'orbit') {
+    if (manualTour && firstPersonSnapshot) restorePose(firstPersonSnapshot);
+    else placeFirstPerson(currentFloor === 'all' ? model.floors[0].id : currentFloor);
+  }
+  viewMode = 'flight';
+  orbit.enabled = false;
+  setFloor('all', { fromButton: false });
+  updateViewButtons();
+  updateFlightLevel();
+  canvas.focus();
+  setMessage('自由飞行 · 左键拖动转头，WASD 平移，空格上升，C 下降，Esc 返回。可飞入中庭查看各层。');
+}
+
+function exitFlight() {
+  if (!beforeFlight) return;
+  const { mode, pose } = beforeFlight;
+  beforeFlight = null;
+  viewMode = mode;
+  orbit.enabled = mode === 'orbit';
+  pointerGesture = null;
+  keys.clear();
+  if (pointer.isLocked) pointer.unlock();
+  restorePose(pose);
+  setFloor(pose.floor, { fromButton: false, preservePose: true });
+  updateViewButtons();
+  setMessage(mode === 'firstPerson' ? '已返回步行机位，WASD 走动，靠近梯口按 E。' : '已返回总览，拖拽可旋转。');
+}
+
+function updateFlightLevel() {
+  const below = model.floors.findLast(({ y }) => camera.position.y >= y);
+  const value = camera.position.y >= model.bounds.topY ? '屋顶上方' : below?.id.toUpperCase();
+  if (ui.flightLevel.value !== value) ui.flightLevel.value = value || '';
+}
+
+function updateMovement(dt) {
+  if (viewMode === 'orbit' || (viewMode === 'firstPerson' && currentFloor === 'all') || keys.size === 0) return;
   camera.getWorldDirection(forward);
   forward.y = 0;
-  if (forward.lengthSq() < 1e-6) return;
   forward.normalize();
-  const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-  const move = new THREE.Vector3();
+  right.crossVectors(forward, up).normalize();
+  move.set(0, 0, 0);
   if (keys.has('KeyW') || keys.has('ArrowUp')) move.add(forward);
   if (keys.has('KeyS') || keys.has('ArrowDown')) move.sub(forward);
   if (keys.has('KeyD') || keys.has('ArrowRight')) move.add(right);
   if (keys.has('KeyA') || keys.has('ArrowLeft')) move.sub(right);
+  if (viewMode === 'flight') {
+    camera.position.addScaledVector(move.normalize(), 7.8 * dt);
+    const vertical = Number(keys.has('Space')) - Number(keys.has('KeyC'));
+    camera.position.y = THREE.MathUtils.clamp(camera.position.y + vertical * 6 * dt, 0.45, model.bounds.towerTopY + 12);
+    updateFlightLevel();
+    return;
+  }
   if (move.lengthSq() === 0) return;
-  move.normalize().multiplyScalar(speed);
+  move.normalize().multiplyScalar(4.2 * dt);
 
   const nx = camera.position.x + move.x;
   const nz = camera.position.z + move.z;
-  const ok = (x, z) => canWalkSegment(model, currentFloor, camera.position, { x, z });
+  const ok = (x, z) => {
+    const next = { x, z };
+    return liftRide?.permitsStep(currentFloor, camera.position, next) ||
+      canWalkSegment(model, currentFloor, camera.position, next);
+  };
   if (ok(nx, nz)) {
     camera.position.x = nx;
     camera.position.z = nz;
@@ -413,9 +491,38 @@ const VERIFIED_LABEL = {
   unverified: '示意位置，待现场核实',
 };
 
+function storeAtPointer(event) {
+  const rect = canvas.getBoundingClientRect();
+  clickPoint.set(
+    (event.clientX - rect.left) / rect.width * 2 - 1,
+    1 - (event.clientY - rect.top) / rect.height * 2,
+  );
+  raycaster.setFromCamera(clickPoint, camera);
+  const hit = raycaster.intersectObject(model.group, true).find(({ object, point }) => {
+    for (let parent = object; parent; parent = parent.parent) {
+      if (!parent.visible) return false;
+    }
+    return !object.material?.clippingPlanes?.some((plane) => plane.distanceToPoint(point) < 0);
+  });
+  if (!hit) return null;
+  const { object, instanceId } = hit;
+  const blockId = object.userData.blockId ?? object.userData.blockIds?.[instanceId];
+  if (!blockId) return null;
+  for (let parent = object; parent; parent = parent.parent) {
+    const { floor } = parent.userData;
+    if (floor) return { floor, blockId, store: shopsByBlock.get(`${floor}:${blockId}`) };
+  }
+  return null;
+}
+
 function pickStore(s) {
+  if (holdViewForLift()) return;
+  if (guide?.isAnimating()) {
+    stopGuide();
+    if (guide.isAnimating()) return;
+  }
+  if (viewMode === 'flight') exitFlight();
   selectedStore = s;
-  if (guide?.isAnimating()) { stopGuide(); return; }
   guide?.cancel();
   ensureInteriorView();
   const known = model.floors.some((f) => f.id === s.floor);
@@ -424,12 +531,22 @@ function pickStore(s) {
   if (guide) {
     const r = guide.flyToStore(s);
     if (r.ok) {
-      const preview = r.frontage ? '门面样板 · 模型位置待现场核对' :
-        `店门预览 · 模型门口点来自平面数据${r.target?.snapped ? `（吸附 ${r.target.snapped.toFixed(2)}m）` : ''}`;
+      const preview = r.frontage || r.target?.source === 'model-frontage'
+        ? '门面预览 · 模型位置待现场核对'
+        : `店门预览 · ${r.target?.verifiedDoor ? '顾客入口已核实' : '平面门口候选'}${
+          r.target?.snapped ? `（吸附 ${r.target.snapped.toFixed(2)}m）` : ''}`;
       setMessage(
         `<strong>${s.name}</strong><br/>${floorName} · ${s.category || ''}<br/>`
         + `<span class="dim">${preview}</span>`
       );
+      return;
+    }
+    if (r.match?.ambiguous) {
+      renderStoreButtons(
+        r.match.ties.map((id) => shopsByBlock.get(`${s.floor}:${id}`)).filter(Boolean),
+        { showBlock: true },
+      );
+      setMessage(`<strong>${s.name}</strong><br/>有多个对应铺位，请选一个查看。`);
       return;
     }
     if (known) setFloor(s.floor);
@@ -447,18 +564,23 @@ function pickStore(s) {
   );
 }
 
+function renderStoreButtons(matches, { showBlock = false } = {}) {
+  if (!ui.results) return;
+  ui.results.replaceChildren(...matches.map((store) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'result-item';
+    btn.textContent = `${store.name} · ${store.floor.toUpperCase()}${showBlock ? ` · ${store.unitNo || store.blockId}` : ''}`;
+    btn.addEventListener('click', () => pickStore(store));
+    return btn;
+  }));
+}
+
 function showResult(result) {
   if (!ui.results) return;
   ui.results.innerHTML = '';
   if (result.status === 'found') {
-    for (const s of result.matches) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'result-item';
-      btn.textContent = `${s.name} · ${s.floor.toUpperCase()}`;
-      btn.addEventListener('click', () => pickStore(s));
-      ui.results.appendChild(btn);
-    }
+    renderStoreButtons(result.matches);
     // 只搜到一家就直接出动作（#118 第 4 项：搜索完还要再点一下，演示时像没反应）
     if (result.matches.length === 1) pickStore(result.matches[0]);
     else setMessage(result.message);
@@ -490,20 +612,33 @@ function stopGuide() {
 function syncManualTourStatus() {
   const status = guide?.manualTourStatus?.();
   manualTour = status?.active ? status : null;
-  if (ui.manualRouteBtn) {
-    ui.manualRouteBtn.textContent = manualTour ? '停止手动路线' : '沿路线手动走';
+  const label = manualTour ? '停止手动路线' : '沿路线手动走';
+  if (ui.manualRouteBtn && ui.manualRouteBtn.textContent !== label) {
+    ui.manualRouteBtn.textContent = label;
     ui.manualRouteBtn.classList.toggle('tour-active', !!manualTour);
     ui.manualRouteBtn.setAttribute('aria-pressed', manualTour ? 'true' : 'false');
   }
-  return manualTour;
+  return status;
 }
 
-function showModelEntranceInfo() {
-  const floor = 'F1';
+function startAtEntrance() {
+  if (guide?.isAnimating()) { stopGuide(); if (guide.isAnimating()) return; }
+  const entry = model.demoEntrance;
+  if (!entry) { setMessage('1F 模型大门未就绪'); return; }
+  if (viewMode === 'flight') exitFlight();
+  guide?.cancel();
+  syncManualTourStatus();
+  shellCut = false;
+  const { outside, inside } = entry;
+  setFloor(outside.floor, { fromButton: false, preservePose: true });
+  setViewMode('firstPerson', { preservePose: true });
+  camera.position.set(outside.x, outside.y + EYE_H, outside.z);
+  camera.lookAt(inside.x, inside.y + EYE_H, inside.z);
+  orbit.target.set(inside.x, inside.y + EYE_H, inside.z);
+  canvas.focus();
   setMessage(
-    '<strong>1F 模型入口</strong><br/>'
-    + '起点取自主走廊南缘的可走模型点，门洞精确位置仍待现场核对。<br/>'
-    + `<span class="dim">${floor} 选好目标店后，点击“沿路线手动走”：WASD 到梯口，按 E 乘梯，逐层到 8F；总览可查看同一路线。</span>`
+    '<strong>1F 大门外</strong><br/>WASD 走进大门，左键拖动转头。<br/>'
+    + '<span class="dim">大门位置为模型拟合，待现场对位。</span>'
   );
 }
 
@@ -520,7 +655,8 @@ function startManualRoute() {
     setMessage('<strong>请先选择目标店</strong><br/><span class="dim">可搜索“太二”等已命名店铺，再点“沿路线手动走”。</span>');
     return;
   }
-  ensureInteriorView();
+  if (viewMode === 'flight') exitFlight();
+  if (model.demoEntrance) shellCut = false;
   guide?.cancel();
   const result = guide?.startManualTour?.(selectedStore);
   if (!result?.ok) {
@@ -528,41 +664,95 @@ function startManualRoute() {
     return;
   }
   syncManualTourStatus();
+  canvas.focus();
   const targetFloor = String(result.targetFloor || selectedStore.floor || '').toUpperCase();
   setMessage(
     `<strong>从 1F 模型入口走向 ${selectedStore.name}</strong><br/>`
     + `目标 ${targetFloor}，共 ${result.steps} 段设备。沿黄色路线走，靠近梯口按 <strong>E</strong>；`
-    + '到站后继续自行前往下一段扶梯，<strong>不会自动瞬移或跳层</strong>。<br/>'
-    + '<span class="dim">入口为模型走廊点，非现场核验门洞；可用“切换到总览”查看完整路线，再切回继续。</span>'
+    + '到站后继续步行至下一段扶梯。<br/>'
+    + `<span class="dim">${result.startNote}。切换到总览可查看完整路线，再切回继续。</span>`
   );
 }
 
+function holdViewForLift() {
+  if (!liftRide?.blocksView(currentFloor, camera.position)) return false;
+  setMessage(liftRide.status(currentFloor).aboard ? '请先选择楼层，或走出轿厢。' : '请等厅门开启，再走出轿厢。');
+  return true;
+}
+
+function findLift() {
+  if (guide?.isAnimating()) { stopGuide(); return; }
+  if (manualTour) { setMessage('请先停止扶梯手动路线，再找本层直梯。'); return; }
+  if (viewMode !== 'firstPerson') setViewMode('firstPerson');
+  const result = guide?.walkToLift(currentFloor, camera.position);
+  if (!result?.ok) setMessage(result?.reason || '本层没有可用直梯');
+  canvas.focus();
+}
+
+function bindLiftFloors() {
+  if (!liftRide) return;
+  for (const floor of liftRide.status(currentFloor).floors) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = floor.toUpperCase();
+    button.dataset.floor = floor;
+    button.addEventListener('click', () => {
+      if (!liftRide.select(floor, currentFloor)) return;
+      keys.clear();
+      if (pointer.isLocked) pointer.unlock();
+      canvas.focus();
+    });
+    ui.liftFloors.append(button);
+  }
+}
+
+function syncLiftFloors() {
+  const status = liftRide?.status(viewMode === 'firstPerson' ? currentFloor : null);
+  const hidden = !status?.aboard;
+  if (ui.liftFloors.hidden === hidden) return;
+  ui.liftFloors.hidden = hidden;
+  if (!hidden) {
+    for (const button of ui.liftFloors.querySelectorAll('button')) button.disabled = button.dataset.floor === status.floor;
+  }
+}
+
 function bindUI() {
+  const bindNavigation = (button, action) => button.addEventListener('click', () => {
+    if (!holdViewForLift()) action();
+  });
   ui.viewBtn?.addEventListener('click', () => {
+    if (holdViewForLift()) return;
     if (guide?.isAnimating()) { stopGuide(); return; }
     setViewMode(viewMode === 'orbit' ? 'firstPerson' : 'orbit');
   });
-  ui.entranceBtn?.addEventListener('click', showModelEntranceInfo);
-  ui.manualRouteBtn?.addEventListener('click', startManualRoute);
-  ui.escalatorBtn?.addEventListener('click', () => {
+  ui.flightBtn?.addEventListener('click', () => {
+    if (holdViewForLift()) return;
+    if (guide?.isAnimating()) { setMessage('到站后可切换自由飞行'); return; }
+    if (viewMode === 'flight') exitFlight();
+    else enterFlight();
+  });
+  bindNavigation(ui.entranceBtn, startAtEntrance);
+  bindNavigation(ui.manualRouteBtn, startManualRoute);
+  bindNavigation(ui.findLiftBtn, findLift);
+  bindNavigation(ui.escalatorBtn, () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     ensureInteriorView();
     const result = guide?.previewEscalator(currentFloor);
     if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
   });
-  ui.escalatorFromFirstBtn?.addEventListener('click', () => {
+  bindNavigation(ui.escalatorFromFirstBtn, () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     ensureInteriorView();
     const result = guide?.previewEscalator('f1', { startOnFirst: true, store: selectedStore });
     if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
   });
-  ui.adjacentEscalatorBtn?.addEventListener('click', () => {
+  bindNavigation(ui.adjacentEscalatorBtn, () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     ensureInteriorView();
     const result = guide?.previewEscalator('f1', { startOnFirst: true, adjacentOnly: true });
     if (!result?.ok) setMessage(result?.reason || '扶梯待加载');
   });
-  ui.findEscalatorBtn?.addEventListener('click', () => {
+  bindNavigation(ui.findEscalatorBtn, () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     if (viewMode !== 'firstPerson' || currentFloor === 'all') {
       setMessage('请先切到第一人称，再找本层扶梯');
@@ -571,15 +761,15 @@ function bindUI() {
     const result = guide?.walkToEscalator?.(currentFloor, { x: camera.position.x, z: camera.position.z });
     if (!result?.ok) setMessage(result?.reason || '本层扶梯路线待核');
   });
-  ui.recenterBtn?.addEventListener('click', () => {
-    if (guide?.isAnimating()) stopGuide();
+  bindNavigation(ui.recenterBtn, () => {
+    if (guide?.isAnimating()) { stopGuide(); if (guide.isAnimating()) return; }
     guide?.cancel();
     keys.clear();
     if (viewMode !== 'firstPerson') setViewMode('firstPerson');
     else placeFirstPerson(currentFloor === 'all' ? 'f1' : currentFloor);
     setMessage(`已回到 <strong>${currentFloor === 'all' ? 'F1' : currentFloor.toUpperCase()}</strong> 中庭机位；左拖转头，WASD / 方向键走动`);
   });
-  ui.walkPreviewBtn?.addEventListener('click', () => {
+  bindNavigation(ui.walkPreviewBtn, () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     if (!selectedStore) { setMessage('请先搜索并选择目标店铺'); return; }
     ensureInteriorView();
@@ -589,7 +779,7 @@ function bindUI() {
     const result = guide.previewWalkToStore(selectedStore, from);
     setMessage(result.ok ? '同层试走：沿模型可走面前往门口候选点' : `<strong>路线待核</strong>：${result.reason}`);
   });
-  ui.previewRouteBtn?.addEventListener('click', () => {
+  bindNavigation(ui.previewRouteBtn, () => {
     if (guide?.isAnimating()) { stopGuide(); return; }
     guide?.cancel();
     ensureInteriorView();
@@ -604,72 +794,84 @@ function bindUI() {
   ui.cutBtn?.addEventListener('click', () => {
     shellCut = !shellCut;
     applyShellCut();
-    if (ui.cutBtn) ui.cutBtn.textContent = shellCut ? '关闭剖切' : '剖切外壳';
-    setMessage(shellCut ? '剖切：收起外壳，露出当前层室内' : '外壳恢复');
+    setMessage(shellCut ? '已剖切外壳，可查看室内' : '外壳已恢复');
   });
   ui.searchBtn?.addEventListener('click', doSearch);
   ui.searchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
   ui.dashBtn?.addEventListener('click', () => dashboard?.open());
-  // 拖动看周围也能工作，包含禁止 pointer lock 的内嵌浏览器。
+  // 旋转、平移相机与点选店铺共用画布，拖动结束不触发点选。
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || viewMode !== 'firstPerson' || pointer.isLocked || guide?.isAnimating()) return;
-    dragLook = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0 };
-    canvas.setPointerCapture?.(event.pointerId);
+    if (event.button !== 0 || pointer.isLocked) return;
+    pointerGesture = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0 };
+    if (viewMode !== 'orbit') canvas.setPointerCapture?.(event.pointerId);
     canvas.focus();
   });
   canvas.addEventListener('pointermove', (event) => {
-    if (!dragLook || dragLook.id !== event.pointerId || pointer.isLocked) return;
-    const dx = event.clientX - dragLook.x;
-    const dy = event.clientY - dragLook.y;
-    dragLook.x = event.clientX;
-    dragLook.y = event.clientY;
-    dragLook.distance += Math.hypot(dx, dy);
-    const rotation = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-    rotation.y -= dx * 0.002;
-    rotation.x = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, rotation.x - dy * 0.002));
-    camera.quaternion.setFromEuler(rotation);
+    if (pointerGesture?.id !== event.pointerId || pointer.isLocked) return;
+    const dx = event.clientX - pointerGesture.x;
+    const dy = event.clientY - pointerGesture.y;
+    pointerGesture.x = event.clientX;
+    pointerGesture.y = event.clientY;
+    pointerGesture.distance += Math.hypot(dx, dy);
+    if (viewMode === 'orbit' || guide?.isAnimating()) return;
+    dragRotation.setFromQuaternion(camera.quaternion);
+    dragRotation.y -= dx * 0.002;
+    dragRotation.x = THREE.MathUtils.clamp(dragRotation.x - dy * 0.002, -Math.PI / 2 + 0.01, Math.PI / 2 - 0.01);
+    camera.quaternion.setFromEuler(dragRotation);
   });
-  canvas.addEventListener('pointerup', (event) => {
-    if (dragLook?.id !== event.pointerId) return;
-    suppressLockClick = dragLook.distance > 3;
-    dragLook = null;
-  });
-  canvas.addEventListener('pointercancel', () => { dragLook = null; });
-  canvas.addEventListener('click', () => {
-    // 导览进行中：点画面 = 中断导览、交还控制（不然用户想自己看却被镜头拽着走）
+  canvas.addEventListener('pointercancel', () => { pointerGesture = null; });
+  canvas.addEventListener('click', (event) => {
+    const wasDrag = (pointerGesture?.distance ?? 0) > 4;
+    pointerGesture = null;
+    if (wasDrag) return;
     if (guide?.isAnimating()) { stopGuide(); return; }
-    if (suppressLockClick) { suppressLockClick = false; return; }
+    if (pointer.isLocked) return;
+    const hit = storeAtPointer(event);
+    if (hit?.store) { pickStore(hit.store); return; }
+    if (hit) {
+      setMessage(`<strong>${hit.floor.toUpperCase()} · ${hit.blockId}</strong><br/>数据待补：这个铺位暂未登记店名。`);
+      return;
+    }
     if (viewMode === 'firstPerson' && !pointer.isLocked) pointer.lock();
   });
   // Pointer lock may be unavailable in embedded browsers. Losing it must not
   // silently eject the user from first person; drag-look remains available.
   pointer.addEventListener('unlock', () => {
-    dragLook = null;
+    pointerGesture = null;
     keys.clear();
-    canvas.focus();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.target?.matches?.('input, textarea, select')) return;
+    if (e.target?.matches?.('input, textarea, select, [contenteditable], #dashboard button')) return;
+    if (document.getElementById('dashboard')?.classList.contains('open')) return;
+    if (moveKeys.has(e.code) && viewMode !== 'orbit' && !(e.code === 'Space' && e.target?.matches?.('button'))) {
+      if (viewMode === 'flight' || (e.code !== 'Space' && e.code !== 'KeyC')) {
+        keys.add(e.code);
+        e.preventDefault();
+      }
+    }
     if (e.code === 'KeyE' && viewMode === 'firstPerson' && !e.repeat) {
       const boarded = guide?.boardNearby(currentFloor, { x: camera.position.x, z: camera.position.z });
       if (boarded) {
         keys.clear();
         if (pointer.isLocked) pointer.unlock();
         canvas.focus();
+      } else if (!manualTour && !guide?.isAnimating() && liftRide?.call(currentFloor, camera.position)) {
+        if (pointer.isLocked) pointer.unlock();
+        canvas.focus();
+      } else if (manualTour && !guide?.isAnimating()) {
+        setMessage('请沿黄色路线走近下一段梯口，再按 E。');
       }
     }
-    keys.add(e.code);
     if (e.key === 'Escape') {
-      // Esc 先取消导览，再退出第一人称；导览优先（它接管相机时 WASD 已停）
       if (guide?.isAnimating()) stopGuide();
-      else if (viewMode === 'firstPerson') { guide?.cancel(); setViewMode('orbit'); }
+      else if (viewMode === 'flight') exitFlight();
+      else if (viewMode === 'firstPerson' && !holdViewForLift()) setViewMode('orbit');
     }
     // 数字键 1..8 直接切层，0 = 全部
     if (/^Digit[0-8]$/.test(e.code)) {
-      if (guide?.isAnimating()) { stopGuide(); return; }
       const n = Number(e.code.slice(5));
       const id = n === 0 ? 'all' : `f${n}`;
-      if (id === 'all' || model.floors.some((f) => f.id === id)) { guide?.cancel(); setFloor(id); }
+      if (id === 'all' || model.floors.some((f) => f.id === id)) showFloor(id);
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -684,6 +886,8 @@ async function init() {
   }
   model = buildPlanFloors(plans, { align });
   addPlanEscalators(model, align, navigation.escalatorFits || []);
+  addPlanEntrance(model, navigation.entranceFits);
+  addPlanLifts(model, align, navigation.liftFits);
   scene.add(model.group);
 
   // 点位表：看板与搜索共用。缺失时 loadStores 回退占位数据并把 source 带出来，
@@ -696,16 +900,22 @@ async function init() {
   searchableStores = [...allStores];
   for (const { floor, plan } of plans) {
     const names = namesByFloor[floor]?.blocks;
-    const covered = new Set(stores.filter((store) => store.floor === floor).flatMap((store) => {
+    const covered = new Map();
+    for (const store of allStores.filter((item) => item.floor === floor)) {
       const hit = matchStoreToBlock(store, names, plan);
-      return hit?.ties ?? [];
-    }));
+      for (const id of hit?.ties ?? []) {
+        if (!covered.has(id)) covered.set(id, store);
+      }
+    }
     const added = new Set();
     for (const [blockId, block] of planShopBlocks(plan, names)) {
+      const store = {
+        ...covered.get(blockId), id: `${floor}:${blockId}`, name: block.name, unitNo: block.unitNo,
+        blockId, floor, navigable: true,
+      };
+      shopsByBlock.set(store.id, store);
       if (covered.has(blockId) || added.has(block.name)) continue;
-      // 平面命名块有可解析的门脸候选，不伪造 x/z；用显式 navigable 标记让搜索
-      // 与「仅目录、无坐标」区分开。
-      searchableStores.push({ id: `${floor}:${blockId}`, blockId, name: block.name, floor, navigable: true });
+      searchableStores.push(store);
       added.add(block.name);
     }
   }
@@ -730,6 +940,15 @@ async function init() {
     },
   });
   guide.setPathFactory(drawGuidePath, clearGuidePath);
+  liftRide = createPlanLiftRide({
+    model, camera, onMessage: setMessage,
+    onFloorChange: (id) => {
+      keys.clear();
+      setFloor(id, { fromButton: false, preservePose: true });
+      if (id === 'all') model.setShellCut(0.01);
+    },
+  });
+  bindLiftFloors();
   bindUI();
   frameAll();
   if (ui.badge) {
@@ -754,14 +973,17 @@ async function init() {
   }
   if (params.get('dash') === '1') dashboard.open();
 
-  const clock = new THREE.Clock();
+  let lastFrame;
   function animate(ts) {
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const dt = lastFrame === undefined ? 0 : Math.min((ts - lastFrame) / 1000, 0.05);
+    lastFrame = ts;
     perf.frame(ts);
-    const animating = guide?.update(dt) || false;
+    const liftMoving = liftRide?.update(dt, viewMode === 'firstPerson' ? currentFloor : null);
+    const animating = liftMoving || guide?.update(dt, { onFoot: viewMode === 'firstPerson' && currentFloor !== 'all' });
     syncManualTourStatus();
     updateTransferHint(dt, animating);
-    if (!animating) updateFirstPerson(dt); // 导览接管相机时不跑 WASD，避免打架
+    if (!animating) updateMovement(dt);
+    syncLiftFloors();
     if (viewMode === 'orbit' && !animating) orbit.update();
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
@@ -770,6 +992,7 @@ async function init() {
 
   window.__scene3d = { model, scene, camera, setFloor, setViewMode, planToWorld, floorBaseY };
   window.__guide = guide;
+  window.__liftRide = { getStatus: () => liftRide?.status(currentFloor) ?? null };
   window.__manualTour = {
     getStatus: () => syncManualTourStatus(),
     getTrace: () => guide?.manualRouteTrace?.() ?? [],
@@ -787,6 +1010,7 @@ async function init() {
     // 只读引用：A13 取证脚本要遍历场景 / 直接摆相机，与 legacy 页 main.js 的 __view 同名同义。
     scene, camera,
     getFloor: () => currentFloor,
+    getMode: () => viewMode,
     getPose: () => ({
       p: [camera.position.x, camera.position.y, camera.position.z],
       t: [orbit.target.x, orbit.target.y, orbit.target.z],

@@ -43,6 +43,33 @@
   ],
   "doors": [],
   "transfers": [],
+  "entranceFits": [
+    {
+      "id": "model-public-entry",
+      "name": "商场入口示意",
+      "status": "model-fit",
+      "evidence": "docs/handoff/ENTRANCES-FIELD-20261204.md；实拍公共入口的门型与走廊可作参考，门洞在模型上的具体方位尚未对位",
+      "floor": "f1",
+      "wallPoint": [-29.72, 8],
+      "outside": [-32, 8],
+      "inside": [-27, 8],
+      "region": [[-34, 5.5], [-26, 5.5], [-26, 10.5], [-34, 10.5]],
+      "width": 4,
+      "height": 3
+    }
+  ],
+  "liftFits": [
+    {
+      "id": "model-lift-hall-2",
+      "status": "model-fit",
+      "name": "2号电梯厅示意",
+      "evidence": "docs/handoff/ENTRANCES-FIELD-20261204.md；现场电梯视频与逐层厅门照片显示1F至8F楼层标识，井道和厅门位置尚待逐层对位",
+      "center": [9, -9],
+      "landing": [7, -9],
+      "width": 1.6,
+      "floors": ["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8"]
+    }
+  ],
   "escalatorFits": [
     {
       "id": "long-escalator-4-6",

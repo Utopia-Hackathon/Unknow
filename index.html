@@ -44,6 +44,7 @@
     }
     .search-row { display: flex; gap: 6px; }
     .route-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .route-actions[hidden] { display: none; }
     .route-actions button { font-size: 12px; padding: 4px 8px; }
     .search-row input {
       flex: 1; min-width: 0; padding: 6px 9px; font-size: 13px; color: #e2e8f0;
@@ -68,13 +69,15 @@
   </style>
 </head>
 <body>
-  <canvas id="scene"></canvas>
+  <canvas id="scene" aria-label="正弘城三维模型"></canvas>
 
   <header class="topbar">
     <h1>正弘城 3D 数智商圈</h1>
     <span class="badge" id="badge"></span>
     <div id="floor-bar"></div>
     <button id="view-btn" type="button">切换到第一人称</button>
+    <button id="flight-btn" type="button" aria-pressed="false">自由飞行</button>
+    <output id="flight-level" hidden></output>
     <button id="preview-route-btn" type="button">楼层巡览（示意）</button>
     <button id="cut-btn" type="button">剖切外壳</button>
     <button id="dash-btn" type="button" class="dash-btn">经营看板</button>
@@ -94,12 +97,16 @@
       <button id="escalator-adjacent-btn" type="button" title="从 1F 模型走廊出发逐层换乘">逐层扶梯试乘</button>
       <button id="find-escalator-btn" type="button">找本层扶梯</button>
       <button id="recenter-btn" type="button" title="面向本层中庭和可见扶梯">回到中庭机位</button>
-      <button id="entrance-btn" type="button" title="查看本页 1F 模型入口的来源与边界">模型入口说明</button>
+      <button id="entrance-btn" type="button" title="到示意大门外，从这里步行进商场">从 1F 大门出发</button>
       <button id="manual-route-btn" type="button">沿路线手动走</button>
+      <button id="find-lift-btn" type="button">找本层直梯</button>
+    </div>
+    <div id="lift-floors" class="route-actions" role="group" aria-label="轿厢选层" hidden>
+      <span>轿厢选层</span>
     </div>
   </section>
 
-  <div class="panel" id="panel"></div>
+  <div class="panel" id="panel" role="status"></div>
 
   <aside id="dashboard" class="dash-root" aria-label="经营决策看板"></aside>
 

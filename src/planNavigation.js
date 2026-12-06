@@ -139,7 +139,7 @@ function modelFrontageCandidate(model, floorId, plan, align, block) {
       for (const side of [-1, 1]) {
         const x = ax + (bx - ax) * fraction - side * (bz - az) * distance / length;
         const z = az + (bz - az) * fraction + side * (bx - ax) * distance / length;
-        if (isWalkable(model, floorId, x, z, WALK_MARGIN)) candidates.push({ x, z, distance });
+        if (isWalkable(model, floorId, x, z, WALK_MARGIN)) candidates.push({ x, z });
       }
     }
   }
@@ -148,26 +148,33 @@ function modelFrontageCandidate(model, floorId, plan, align, block) {
 }
 
 /** 门口终点候选。顾客真实入口由现场资料单独确认。 */
-export function doorTargetOf(model, floorId, plan, align, blockId, names = {}) {
+export function doorTargetOf(model, floorId, plan, align, blockId, names = {}, { preferFrontage = false } = {}) {
   const block = (plan?.blocks || []).find((b) => b.id === blockId);
   const door = (plan?.corridors?.doors || []).find((d) => d.unit === blockId);
   let snap;
-  if (door?.ok && door.door) {
+  let source = 'plan-door';
+  if (!preferFrontage && door?.ok && door.door) {
     const w = doorToWorld(door.door, align);
     if (!w) return { ok: false, reason: '门口坐标非法' };
     snap = snapToWalkable(model, floorId, w[0], w[1]);
-    if (!snap.ok) return { ok: false, reason: '门口 1.5m 内没有可走位置' };
-  } else if (block && names[blockId]?.kind === 'shop' && names[blockId].name) {
-    snap = modelFrontageCandidate(model, floorId, plan, align, block);
   }
-  if (!snap) return { ok: false, reason: '该块没有可用门口点' };
+  if (!snap?.ok) {
+    const frontage = block && names[blockId]?.kind === 'shop' && names[blockId].name
+      ? modelFrontageCandidate(model, floorId, plan, align, block) : null;
+    if (!frontage) {
+      return { ok: false, reason: snap ? '门口 1.5m 内没有可走位置' : '该块没有可用门口点' };
+    }
+    snap = frontage;
+    source = 'model-frontage';
+  }
   // 店铺质心（世界）：给镜头定朝向用，让镜头看向店面而不是贴脸站门口。
   const center = block?.centroid ? doorToWorld(block.centroid, align) : null;
   return {
     ok: true,
     x: snap.x, z: snap.z, y: floorBaseY(planIndex(plan)) + 0.08,
     floor: floorId,
-    snapped: snap.distance,
+    snapped: snap.distance ?? null,
+    source,
     blockId,
     blockName: names?.[blockId]?.name || null,
     blockCenter: center,

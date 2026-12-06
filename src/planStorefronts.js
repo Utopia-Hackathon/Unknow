@@ -185,11 +185,12 @@ export function buildFloorStorefronts({
     if (!block) continue;
     const edge = walkableEdge(block, toWorld, canWalk);
     if (!edge) continue;
-    infills.push(boxAlong(edge, edge.length / 2, ground + 1.35, [edge.length - 0.14, 2.45, 0.04], 0.033));
+    const { blockId } = entry;
+    infills.push({ ...boxAlong(edge, edge.length / 2, ground + 1.35, [edge.length - 0.14, 2.45, 0.04], 0.033), blockId });
     for (const position of [0.12, edge.length / 2, edge.length - 0.12]) {
-      frames.push(boxAlong(edge, position, ground + 1.38, [0.11, 2.72, 0.08], 0.059));
+      frames.push({ ...boxAlong(edge, position, ground + 1.38, [0.11, 2.72, 0.08], 0.059), blockId });
     }
-    frames.push(boxAlong(edge, edge.length / 2, ground + 2.62, [edge.length - 0.10, 0.20, 0.08], 0.059));
+    frames.push({ ...boxAlong(edge, edge.length / 2, ground + 2.62, [edge.length - 0.10, 0.20, 0.08], 0.059), blockId });
     group.userData.frontages.push(entry.blockId);
     addSign(group, entry, edge, ground);
     if (entry.texture && addPhoto(group, entry, edge, ground)) {
