@@ -29,6 +29,7 @@ import { canWalkSegment } from './planWalking.js';
 import { matchStoreToBlock, planShopBlocks } from './planNavigation.js';
 import navigation from '../data/plans/NAVIGATION.json';
 import { applyVisualUpgrade } from './visualUpgrade.js';
+import { attachShowcase } from './showcase/attach.js';
 import { addPlanEscalators } from './planEscalators.js';
 import { addPlanEntrance } from './planEntrance.js';
 import { addPlanLifts } from './planLifts.js';
@@ -36,6 +37,7 @@ import { createPlanLiftRide } from './planLiftRide.js';
 
 const canvas = document.getElementById('scene');
 canvas.tabIndex = 0;
+let showcase = null;   // 全方位模型呈现层句柄；null = 原始观感
 const ui = {
   floorBar: document.getElementById('floor-bar'),
   viewBtn: document.getElementById('view-btn'),
@@ -310,6 +312,7 @@ function setFloor(floorId, { fromButton = true, preservePose = false } = {}) {
   }
   const name = floorId === 'all' ? '全部楼层' : floorId.toUpperCase();
   if (fromButton) setMessage(`已切到 <strong>${name}</strong>${viewMode === 'firstPerson' ? '（第一人称，WASD 走动）' : ''}`);
+  showcase?.setFloor(floorId);   // 呈现层细节按楼层显隐，避免跨层悬空
 }
 
 function highlightFloorButton(floorId) {
@@ -905,6 +908,16 @@ async function init() {
   if (visHigh) {
     try { window.__visualUpgrade = applyVisualUpgrade({ scene, camera, model }); }
     catch (err) { console.warn('[visualUpgrade] 升级未完全应用：', err); }
+  }
+
+  // 全方位模型呈现层：PBR 材质、环境反射、程序化细节几何。不改几何布局、
+  // 不改 plan.json / stores.json、不接管渲染循环、不碰导览与看板。
+  // ?sc0=1 回退原始观感（A/B 与验收取证）；?scnight=1 夜景。
+  const scParams = new URLSearchParams(window.location.search);
+  if (!scParams.has('sc0')) {
+    showcase = attachShowcase({ scene, renderer, model, plans, align });
+    showcase.setFloor(currentFloor);
+    if (scParams.get('scnight') === '1') showcase.setMode('night');
   }
 
   // 点位表：看板与搜索共用。缺失时 loadStores 回退占位数据并把 source 带出来，
