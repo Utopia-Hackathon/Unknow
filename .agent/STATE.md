@@ -1,26 +1,28 @@
 # 当前状态
 
-- 任务：接手 B（李姝怡）的 Issue #142，收口当前 Demo 模型的 s02/s10 entrance。
-- 分支：`codex/b142-entrance-model-fit`。
-- 本地首提交：`fe710d5`。
-- 目标 PR：[#185](https://github.com/Utopia-Hackathon/Unknow/pull/185)，Draft。
+- 任务：2026-12-06 23:59 截止前的路演版收尾。
+- 主集成分支：`codex/roadshow-final-1206`，HEAD `d22d40953e`。
+- Draft PR：[#189](https://github.com/Utopia-Hackathon/Unknow/pull/189)，基线 main `3cea22f716`。
+- 不直接改/合 main。
 
 ## 已完成
 
-- s02 保持门店点 `[15,0]`，entrance 校正为 `[15,3.25]`；模型门脸外 1.50m。
-- s10 保持门店点 `[-13,0]`，entrance 校正为 `[-4.5,0]`；模型门脸外 1.50m。
-- `KNOWN_ENTRANCE_DEFECTS` 清空，正式数据 13/13 entrance 合规。
-- `node --test` 167/167；stores 结构 161 条；引擎契约 `20 PASS / 0 FAIL / 0 WARN`；`npm run build` 通过。
-- Chrome 实测太二搜索后落到门脸正面；CGV 门店卡可搜索且无控制台错误，但 f6 平面无命名块，仍显示“数据待补”。
-- 截图、浏览器日志和 PR 正文留底：`D:\CodexOutputs\黑客松\b142-evidence\`。
+- 手控跨层导航主链路：搜索目标后从 1F 模型入口逐段按 `E` 乘扶梯到 F8 店门口；总览保留路线且不移动手动机位。
+- 模型 preview 扶梯 nearby 回退修复。
+- 数据驱动门面贴图接入：6 张确认真实映射覆盖 F1/F2/F7/F8；缺图回退文字招牌。
+- 验证：导航 13/13、贴图 6/6、场景 14/14、`npm run build` PASS。
+- Git Data API 重建远端分支，远端 HEAD `d22d40953e`，本地/远端 HEAD tree `8657278ed8` 零分叉，未改 main。
+- Draft PR #189 已创建，含已知边界与复跑命令。
 
-## 边界
+## 未完成 / 阻塞
 
-- 两店 `verified` 仍为 `public`，现场米制门口朝向没有核实，不把模型推导值当实测值。
-- CGV 的完整搜索导航仍依赖 `data/plans/f6/names.json` 补 CGV 命名块与平面门点。
-- PR 明确 `Refs #142`，不自动关闭 Issue；若维护者要求 entrance 只承载现场真值，#142 应继续追证。
+- 浏览器全链路截图证据未跑：沙箱内 Chrome spawn 后 mojo 通道被拒、进程自我退出；Playwright 为 `spawn EPERM`。已留 `D:\CodexOutputs\黑客松\start-debug-chrome.bat`，用户桌面启动后可经 CDP 9222 复跑。
+- F8 20 家中 18 家路线可到门口；2 家缺平面门口点。
+- F3-F6 命名块/贴图素材仍缺，当前贴图覆盖 4/8 层。
+- CGV 完整搜索到门口仍依赖 F6 命名块，不因本 PR 声称完成。
 
 ## 下一步
 
-- PR #185 四项 GitHub CI 已全绿，等待负责人评审。
-- 若合入，重新构建并按最终候选包流程替换路演静态包。
+1. PR #189 CI 结果核验。
+2. 用户可启动 Chrome 后跑 `node scripts/check-roadshow-final.cjs` 补截图/JSON 证据。
+3. 评审合入前不在 main 操作；需要回滚时直接关闭/Revert #189，分支为独立提交链。

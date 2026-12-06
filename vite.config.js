@@ -1,19 +1,27 @@
 import { defineConfig } from 'vite';
 import { existsSync, cpSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { STOREFRONT_TEXTURES, storefrontTextureKey } from './src/storefrontTextureManifest.js';
 
 const STORES_JSON = resolve(process.cwd(), 'data/stores.json');
 const TEXTURE_ROOT = resolve(process.cwd(), 'public/assets/zhenghongcheng');
 // 现场原图（证据，不直接进场景）与归一幅（交付贴图，512×384）两个目录都要扫。
 const TEXTURE_DIRS = ['field-1129', 'storefront-normalized'];
-const PLAN_PHOTO_FILES = { b011: 's02.webp', b004: 's03.webp', b010: 's05.webp' };
 
 // Embed only named, sourced demonstration photos so standalone file:// works offline.
 function inlinePlanPhotos() {
-  return Object.fromEntries(Object.entries(PLAN_PHOTO_FILES).flatMap(([blockId, file]) => {
-    const path = resolve(TEXTURE_ROOT, 'storefront-normalized', file);
-    return existsSync(path) ? [[blockId, `data:image/webp;base64,${readFileSync(path).toString('base64')}`]] : [];
-  }));
+  const photos = {};
+  for (const entry of STOREFRONT_TEXTURES) {
+    const path = resolve(TEXTURE_ROOT, entry.file);
+    if (!existsSync(path)) continue;
+    const ext = entry.file.split('.').pop().toLowerCase();
+    const mime = ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : 'image/webp';
+    const dataUrl = `data:${mime};base64,${readFileSync(path).toString('base64')}`;
+    photos[storefrontTextureKey(entry.floor, entry.blockId)] = dataUrl;
+    // 兼容 F8 样板模块仍用 blockId 读取的旧键；新模块统一使用 floor:blockId。
+    if (entry.floor === 'f8' && !photos[entry.blockId]) photos[entry.blockId] = dataUrl;
+  }
+  return photos;
 }
 
 // 11-29 现场门头图的实际到货清单。

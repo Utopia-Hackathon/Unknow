@@ -28,6 +28,13 @@
       pointer-events: auto; padding: 5px 12px; border-radius: 6px; cursor: pointer;
       background: #1e293b; color: #e2e8f0; border: 1px solid #475569; font-size: 13px;
     }
+    button:disabled, button[aria-disabled="true"] {
+      cursor: not-allowed; opacity: .52; filter: saturate(.55);
+    }
+    button[aria-disabled="true"]:hover { border-color: #475569; }
+    .route-actions button.tour-active {
+      color: #04121f; background: #38bdf8; border-color: #7dd3fc;
+    }
     #floor-bar button.active { background: #0ea5e9; border-color: #0ea5e9; color: #04121f; }
     #view-btn { margin-left: auto; }
     .searchbox {
@@ -87,7 +94,7 @@
       <button id="escalator-adjacent-btn" type="button" title="从 1F 模型走廊出发逐层换乘">逐层扶梯试乘</button>
       <button id="find-escalator-btn" type="button">找本层扶梯</button>
       <button id="recenter-btn" type="button" title="面向本层中庭和可见扶梯">回到中庭机位</button>
-      <button id="entrance-btn" type="button">从 1F 出发</button>
+      <button id="entrance-btn" type="button" title="查看本页 1F 模型入口的来源与边界">模型入口说明</button>
       <button id="manual-route-btn" type="button">沿路线手动走</button>
     </div>
   </section>

@@ -13,6 +13,7 @@ import { Vector3, PerspectiveCamera } from 'three';
 import { canWalkSegment } from './planWalking.js';
 import { createPlanTransport, rideSequence } from './planTransport.js';
 import { createPlanGuide } from './planGuide.js';
+import { addPlanEscalators } from './planEscalators.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const CAL = read('../data/plans/CALIBRATION.json').floors;
@@ -252,4 +253,102 @@ test('回归: doorTargetOf 带出 blockCenter，缺质心时为 null（供退后
   // 质心应与 plan 的 centroid 变换一致
   const b = f8.blocks.find((x) => x.id === 'b011');
   assert.deepEqual(t.blockCenter, doorToWorld(b.centroid, CAL.f8));
+});
+
+test('手动同层路线绕开障碍，无可走路径时拒绝启动', () => {
+  const shop = { name: '测试店', floor: 'f1' };
+  const plan = { blocks: [{ id: 'b001', kind: 'unit' }], corridors: { polys: [[[2, -5]]] } };
+  const names = { blocks: { b001: { name: shop.name, kind: 'shop' } } };
+  const navigation = { version: 1, doors: [{ blockId: 'b001', floor: 'f1', point: [10, -5],
+    status: 'verified', evidence: 'fixture' }] };
+  const makeGuide = (obstacle) => {
+    const model = { floors: [testFloor('f1', 0, [], [obstacle])] };
+    const camera = new PerspectiveCamera();
+    let drawn = [];
+    const guide = createPlanGuide({ camera, controls: { target: new Vector3() }, model,
+      plans: [{ floor: 'f1', plan }], namesByFloor: { f1: names }, navigation });
+    guide.setPathFactory((points) => { drawn = points; }, () => {});
+    return { guide, model, getDrawn: () => drawn };
+  };
+  const obstacle = { poly: rectangle(4, 2, 6, 8), bbox: { x0: 4, z0: 2, x1: 6, z1: 8 } };
+  const open = makeGuide(obstacle);
+  const result = open.guide.startManualTour(shop);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(canWalkSegment(open.model, 'f1', result.origin, result.target), false);
+  const points = open.getDrawn();
+  assert.ok(points.length > 2, '路线必须绕过障碍，而不是直接连线');
+  assert.ok(points.slice(1).every((point, index) => canWalkSegment(open.model, 'f1', points[index], point)));
+  assert.equal(open.guide.manualRouteTrace()[0].kind, 'walk');
+
+  const wall = { poly: rectangle(4, -1, 6, 13), bbox: { x0: 4, z0: -1, x1: 6, z1: 13 } };
+  const blocked = makeGuide(wall);
+  const failure = blocked.guide.startManualTour(shop);
+  assert.equal(failure.ok, false);
+  assert.match(failure.reason, /缺少连续可走通道/);
+  assert.equal(blocked.guide.manualTourStatus().active, false);
+});
+
+test('手动跨层路线: F1 模型入口逐段 E 到 F8 店门，总览不移动用户机位', () => {
+  const plans = [];
+  const namesByFloor = {};
+  for (let i = 1; i <= 8; i += 1) {
+    const floor = `f${i}`;
+    const plan = read(`../data/plans/${floor}/plan.json`);
+    const names = read(`../data/plans/${floor}/names.json`);
+    namesByFloor[floor] = names;
+    plans.push({ floor, plan, names: names.blocks });
+  }
+  const navigation = read('../data/plans/NAVIGATION.json');
+  const model = buildPlanFloors(plans, { align: CAL });
+  addPlanEscalators(model, CAL, navigation.escalatorFits || []);
+  const camera = new PerspectiveCamera();
+  const messages = [];
+  let guide;
+  guide = createPlanGuide({
+    camera,
+    controls: { target: new Vector3() },
+    model,
+    plans,
+    align: CAL,
+    namesByFloor,
+    navigation,
+    onFloorChange: (floor) => guide.setVisibleFloor(floor),
+    onMessage: (message) => messages.push(message),
+  });
+
+  const store = { name: '太二酸菜鱼', floor: 'f8' };
+  const started = guide.startManualTour(store);
+  assert.equal(started.ok, true, started.reason);
+  assert.equal(started.startFloor, 'f1');
+  assert.equal(started.targetFloor, 'f8');
+  assert.ok(started.steps >= 5, `跨层至少覆盖 1→8 的模型设备，实测 ${started.steps}`);
+
+  const runRide = () => {
+    for (let i = 0; i < 1200 && guide.isAnimating(); i += 1) guide.update(0.05);
+    assert.equal(guide.isAnimating(), false, '每段乘梯必须在有限阶段内到站');
+  };
+
+  let previousFloor = 1;
+  while (guide.manualTourStatus().nextFrom) {
+    const status = guide.manualTourStatus();
+    const nextFloor = Number(status.nextFloor.slice(1));
+    assert.ok(nextFloor > previousFloor, `${status.nextFloor} 必须高于上一落点 ${previousFloor}F`);
+    camera.position.set(status.nextFrom.x, status.nextFrom.y, status.nextFrom.z);
+    assert.equal(
+      guide.boardNearby(status.nextFrom.floor, { x: status.nextFrom.x, z: status.nextFrom.z }),
+      true,
+      `应能在 ${status.nextFrom.floor} 梯口按 E`,
+    );
+    runRide();
+    previousFloor = Number(guide.manualTourStatus().currentFloor.slice(1));
+  }
+
+  const beforeFinish = guide.manualTourStatus();
+  assert.equal(beforeFinish.currentFloor, 'f8');
+  assert.equal(beforeFinish.completedTransfers, beforeFinish.steps);
+  camera.position.x = beforeFinish.target.x;
+  camera.position.z = beforeFinish.target.z;
+  guide.update(0.05);
+  assert.equal(guide.manualTourStatus().active, false);
+  assert.match(messages.at(-1), /已到达 太二酸菜鱼 顾客入口/);
 });

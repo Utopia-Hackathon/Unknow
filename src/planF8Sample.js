@@ -214,8 +214,9 @@ function addFrontages(group, blocks, ground, toWorld, canWalk) {
     if (typeof document !== 'undefined') {
       // 照片与店名均有来源，门面仍使用模型候选位置。
       // 数据 URL 随单文件一起交付，避免 file:// 下额外读取图片失败。
-      if (PHOTOS[id]) {
-        const map = new THREE.TextureLoader().load(PHOTOS[id]);
+      const photoUrl = PHOTOS[`f8:${id}`] || PHOTOS[id];
+      if (photoUrl) {
+        const map = new THREE.TextureLoader().load(photoUrl);
         map.colorSpace = THREE.SRGBColorSpace;
         if (id === 'b010') {
           // 原照片右下角拍到了邻店，只取 512×384 归一图上胖哥俩的招牌区域。
