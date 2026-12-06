@@ -255,6 +255,39 @@ test('回归: doorTargetOf 带出 blockCenter，缺质心时为 null（供退后
   assert.deepEqual(t.blockCenter, doorToWorld(b.centroid, CAL.f8));
 });
 
+test('手动同层路线绕开障碍，无可走路径时拒绝启动', () => {
+  const shop = { name: '测试店', floor: 'f1' };
+  const plan = { blocks: [{ id: 'b001', kind: 'unit' }], corridors: { polys: [[[2, -5]]] } };
+  const names = { blocks: { b001: { name: shop.name, kind: 'shop' } } };
+  const navigation = { version: 1, doors: [{ blockId: 'b001', floor: 'f1', point: [10, -5],
+    status: 'verified', evidence: 'fixture' }] };
+  const makeGuide = (obstacle) => {
+    const model = { floors: [testFloor('f1', 0, [], [obstacle])] };
+    const camera = new PerspectiveCamera();
+    let drawn = [];
+    const guide = createPlanGuide({ camera, controls: { target: new Vector3() }, model,
+      plans: [{ floor: 'f1', plan }], namesByFloor: { f1: names }, navigation });
+    guide.setPathFactory((points) => { drawn = points; }, () => {});
+    return { guide, model, getDrawn: () => drawn };
+  };
+  const obstacle = { poly: rectangle(4, 2, 6, 8), bbox: { x0: 4, z0: 2, x1: 6, z1: 8 } };
+  const open = makeGuide(obstacle);
+  const result = open.guide.startManualTour(shop);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(canWalkSegment(open.model, 'f1', result.origin, result.target), false);
+  const points = open.getDrawn();
+  assert.ok(points.length > 2, '路线必须绕过障碍，而不是直接连线');
+  assert.ok(points.slice(1).every((point, index) => canWalkSegment(open.model, 'f1', points[index], point)));
+  assert.equal(open.guide.manualRouteTrace()[0].kind, 'walk');
+
+  const wall = { poly: rectangle(4, -1, 6, 13), bbox: { x0: 4, z0: -1, x1: 6, z1: 13 } };
+  const blocked = makeGuide(wall);
+  const failure = blocked.guide.startManualTour(shop);
+  assert.equal(failure.ok, false);
+  assert.match(failure.reason, /缺少连续可走通道/);
+  assert.equal(blocked.guide.manualTourStatus().active, false);
+});
+
 test('手动跨层路线: F1 模型入口逐段 E 到 F8 店门，总览不移动用户机位', () => {
   const plans = [];
   const namesByFloor = {};

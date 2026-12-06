@@ -278,7 +278,12 @@ export function createPlanGuide({
     const origin = { ...anchor, floor: 'f1', y: firstFloor.y + SLAB_T };
 
     let actions = [];
-    if (target.floor !== 'f1') {
+    if (target.floor === 'f1') {
+      const points = buildSameFloorRoute(model, 'f1', origin, target)
+        .map((point) => ({ ...point, y: origin.y }));
+      if (!points.length) return { ok: false, reason: '起点到模型门口缺少连续可走通道' };
+      actions = [{ kind: 'walk', floor: 'f1', points }];
+    } else {
       const routeProblem = (candidate) => {
         const transfers = candidate.filter(({ kind }) => kind === 'escalator' || kind === 'lift');
         if (!transfers.length) return `1F 到 ${target.floor.toUpperCase()} 的扶梯路线未连通`;
