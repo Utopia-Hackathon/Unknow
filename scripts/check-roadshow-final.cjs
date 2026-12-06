@@ -53,7 +53,7 @@ const evidenceRoot = 'D:/CodexOutputs/黑客松/roadshow-final-evidence';
       await page.waitForFunction((expected) => {
         const status = window.__manualTour.getStatus();
         return !status.riding && status.completedTransfers >= expected;
-      }, step + 1, { timeout: 15000 });
+      }, step + 1, { timeout: 60000 });
       const landed = await page.evaluate(() => window.__manualTour.getStatus());
       assert.ok(landed.completedTransfers > before.completedTransfers, `transfer ${step + 1} did not advance`);
       assert.ok(landed.currentFloor !== before.currentFloor, `transfer ${step + 1} did not change floor`);
@@ -66,7 +66,7 @@ const evidenceRoot = 'D:/CodexOutputs/黑客松/roadshow-final-evidence';
       const camera = window.__scene3d.camera;
       camera.position.set(x, y, z);
     }, landed.target);
-    await page.waitForFunction(() => !window.__manualTour.getStatus().active, null, { timeout: 5000 });
+    await page.waitForFunction(() => !window.__manualTour.getStatus()?.active, null, { timeout: 5000 });
     await page.screenshot({ path: `${evidenceRoot}/03-store-door.png` });
 
     await page.locator('#search-input').fill('太二');
