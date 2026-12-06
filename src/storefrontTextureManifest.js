@@ -26,8 +26,8 @@ export const STOREFRONT_TEXTURES = Object.freeze([
     floor: 'f7',
     blockId: 'b002',
     name: '麻布食堂',
-    file: 'promo/azabu-izakaya-storefront-43.webp',
-    source: '商家效果图 4:3 预裁',
+    file: 'field-1129/s07-azabu-field.webp',
+    source: '2026-11-29 现场实拍（麻食堂，提亮去眩光裁切 4:3）',
     placement: 'floor-guide-L708 + plan-label',
   },
   {
