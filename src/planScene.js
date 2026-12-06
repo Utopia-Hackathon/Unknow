@@ -282,6 +282,23 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     ledge.position.set(0, y - 0.08, 0);
     ledge.userData = { kind: 'plan-ledge', floor };
     fg.add(ledge);
+    const addShaftOpening = (polygon) => {
+      if (!Array.isArray(polygon) || polygon.length < 3 ||
+          !polygon.every(([x, z]) => Number.isFinite(x) && Number.isFinite(z))) return false;
+      const hole = new THREE.Path();
+      polygon.forEach(([x, z], i) => (i === 0 ? hole.moveTo(x, -z) : hole.lineTo(x, -z)));
+      hole.closePath();
+      holesPoly.push(polygon);
+      slabShape.holes.push(hole);
+      ledgeShape.holes.push(hole);
+      slab.geometry.dispose();
+      slab.geometry = extrude(slabShape, SLAB_T);
+      ledge.geometry.dispose();
+      ledge.geometry = extrude(ledgeShape, SLAB_T);
+      ceiling.geometry.dispose();
+      ceiling.geometry = new THREE.ShapeGeometry(slabShape).rotateX(-Math.PI / 2);
+      return true;
+    };
 
 
 
@@ -312,6 +329,7 @@ export function buildPlanFloors(plans, { align = null } = {}) {
       id: floor, index, y, group: fg, ceiling, units, hull, align: off || null,
       holes, holesPoly, atriums,
     };
+    floorModel.addShaftOpening = addShaftOpening;
     floors.push(floorModel);
     if (floor === 'f8') {
       const sample = buildF8Sample({
@@ -372,7 +390,7 @@ export function buildPlanFloors(plans, { align = null } = {}) {
     // 内表面压进轮廓 5cm：盖住楼板/天花板的边，避免共面产生每层一道亮线
     wall.position.set((a[0] + b[0]) / 2 + nx * 0.15, totalH / 2, (a[1] + b[1]) / 2 + nz * 0.15);
     wall.rotation.y = Math.atan2(-ddz, ddx);
-    wall.userData = { kind: 'plan-shell-wall' };
+    wall.userData = { kind: 'plan-shell-wall', edgeIndex: i };
     shell.add(wall);
   }
   const facade = buildPodiumFacade(commonHull, Math.max(1, plans.length), FLOOR_H);
@@ -495,6 +513,11 @@ export function setPlanLayout(model, floorId, { firstPerson = false, all = false
 export function isWalkable(model, floorId, x, z, margin = 0.35) {
   const f = model.floors.find((it) => it.id === floorId);
   if (!f) return false;
+  // 门洞可走区是唯一允许越过外墙轮廓的区域；中庭/开洞仍照常阻挡。
+  if ((f.walkRegions || []).some((region) => pointInPolygon(x, z, region))) {
+    return !(f.holesPoly || []).some((hole) => pointInPolygon(x, z, hole) ||
+      distToPolygon(x, z, hole) < margin);
+  }
   // 1) 必须在外壳轮廓内，且离外墙留 margin
   if (!pointInPolygon(x, z, f.hull)) return false;
   if (distToPolygon(x, z, f.hull) < margin + WALL_T) return false;

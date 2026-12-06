@@ -205,11 +205,11 @@ function addFrontages(group, blocks, ground, toWorld, canWalk) {
       view = { x, z, lookAt: { x: lookX, y: ground + 1.35, z: lookZ } };
     }
     if (view) group.userData.frontageViews[id] = view;
-    infills.push(along(edge, length / 2, ground + 1.35, [length - 0.14, 2.45, 0.04], 0.033));
+    infills.push({ ...along(edge, length / 2, ground + 1.35, [length - 0.14, 2.45, 0.04], 0.033), blockId: id });
     for (const position of [0.12, length / 2, length - 0.12]) {
-      frames.push(along(edge, position, ground + 1.38, [0.11, 2.72, 0.08], 0.059));
+      frames.push({ ...along(edge, position, ground + 1.38, [0.11, 2.72, 0.08], 0.059), blockId: id });
     }
-    frames.push(along(edge, length / 2, ground + 2.62, [length - 0.10, 0.20, 0.08], 0.059));
+    frames.push({ ...along(edge, length / 2, ground + 2.62, [length - 0.10, 0.20, 0.08], 0.059), blockId: id });
 
     if (typeof document !== 'undefined') {
       // 照片与店名均有来源，门面仍使用模型候选位置。

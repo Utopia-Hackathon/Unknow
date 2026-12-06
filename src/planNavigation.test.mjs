@@ -14,6 +14,8 @@ import { canWalkSegment } from './planWalking.js';
 import { createPlanTransport, rideSequence } from './planTransport.js';
 import { createPlanGuide } from './planGuide.js';
 import { addPlanEscalators } from './planEscalators.js';
+import { addPlanEntrance } from './planEntrance.js';
+import { addPlanLifts } from './planLifts.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const CAL = read('../data/plans/CALIBRATION.json').floors;
@@ -301,6 +303,8 @@ test('手动跨层路线: F1 模型入口逐段 E 到 F8 店门，总览不移�
   const navigation = read('../data/plans/NAVIGATION.json');
   const model = buildPlanFloors(plans, { align: CAL });
   addPlanEscalators(model, CAL, navigation.escalatorFits || []);
+  assert.ok(addPlanEntrance(model, navigation.entranceFits));
+  assert.ok(addPlanLifts(model, CAL, navigation.liftFits));
   const camera = new PerspectiveCamera();
   const messages = [];
   let guide;
@@ -321,6 +325,7 @@ test('手动跨层路线: F1 模型入口逐段 E 到 F8 店门，总览不移�
   assert.equal(started.ok, true, started.reason);
   assert.equal(started.startFloor, 'f1');
   assert.equal(started.targetFloor, 'f8');
+  assert.deepEqual(started.origin, model.demoEntrance.outside);
   assert.ok(started.steps >= 5, `跨层至少覆盖 1→8 的模型设备，实测 ${started.steps}`);
 
   const runRide = () => {
@@ -348,7 +353,18 @@ test('手动跨层路线: F1 模型入口逐段 E 到 F8 店门，总览不移�
   assert.equal(beforeFinish.completedTransfers, beforeFinish.steps);
   camera.position.x = beforeFinish.target.x;
   camera.position.z = beforeFinish.target.z;
+  guide.update(0.05, { onFoot: false });
+  assert.equal(guide.manualTourStatus().active, true);
   guide.update(0.05);
   assert.equal(guide.manualTourStatus().active, false);
-  assert.match(messages.at(-1), /已到达 太二酸菜鱼 顾客入口/);
+  assert.equal(guide.manualTourStatus().completedTransfers, started.steps);
+  assert.ok(guide.manualRouteTrace().length > started.steps, '到达后总览仍可查看整条路线');
+  assert.match(messages.at(-1), /已到达 太二酸菜鱼 模型门面/);
+
+  const shops = Object.entries(namesByFloor.f8.blocks).filter(([, entry]) => entry.kind === 'shop' && entry.name);
+  assert.equal(shops.length, 20);
+  for (const [blockId, { name }] of shops) {
+    const result = guide.startManualTour({ blockId, name, floor: 'f8' });
+    assert.equal(result.ok, true, `${blockId} ${name}: ${result.reason}`);
+  }
 });
