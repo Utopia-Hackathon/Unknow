@@ -1,1 +1,166 @@
-aW1wb3J0ICogYXMgVEhSRUUgZnJvbSAndGhyZWUnOwoKLy8g6KeG6KeJ5Y2H57qn5qih5Z2X77yI5pys5Zyw6K+V6aqM77yMMjAyNi0xMi0wNu+8ieOAggovLyDnm67moIfvvJrorqnmlrDlu7rmqKHvvIhwbGFuQXBwLmpzICsgcGxhblNjZW5lLmpzIOmpseWKqO+8ieS7juOAjOeBsOaooeinguaEn+OAjeWNh+e6p+S4uuacieawm+WbtOeahOWVhuWcuumihOiniOOAggovLyDlj6rmlLnmnZDotKggLyDnga/lhYkgLyDliqDmsJvlm7Tnianku7bvvJvkuI3mlLnlh6DkvZXluIPlsYDjgIHkuI3mlLkgcGxhbi5qc29uIOaVsOaNruOAgeS4jeWKqOWvvOiniOWvvOiIqumAu+i+keOAggovLyDpgJrov4cgP3Zpcz1oaWdoIOW8gOWQr++8jOm7mOiupOS4jeWKoOi9vSDihpIgQTEzIOWPluivgeS4juaXouaciemqjOaUtuivu+aVsOS/neaMgeS4jeWPmOOAggovLwovLyDnnJ/lrp7mgKfovrnnlYzvvJrmlrDlop7lhYPntKDpg73mmK/msJvlm7Tlop7lvLrvvIjlpKnnqbov5Zyw6Z2iL+eBr+W4pi/nu7/mpI0v5bmV5aKZ6LSo5oSf77yJ77yMCi8vIOS4jeaWsOWinuWhlOalvOOAgeS4jeWuo+ensOeyvuehruWkjeWIu++8jOWPquaPkOWNh+OAjOWDj+S4jeWDj+WVhuWcuuOAjeeahOinguaEn+OAggoKY29uc3QgbWFyayA9IChvKSA9PiB7IG8udXNlckRhdGEgPSB7IC4uLm8udXNlckRhdGEsIHZpc3VhbFVwZ3JhZGU6IHRydWUgfTsgcmV0dXJuIG87IH07CgovLyDigJTigJTigJQgMS4g5riQ5Y+Y5aSp56m6IOKAlOKAlOKAlApmdW5jdGlvbiBtYWtlU2t5KHNjZW5lLCBjYW1lcmEpIHsKICBjb25zdCBza3kgPSBtYXJrKG5ldyBUSFJFRS5NZXNoKAogICAgbmV3IFRIUkVFLlNwaGVyZUdlb21ldHJ5KDcwMCwgMzIsIDE2KSwKICAgIG5ldyBUSFJFRS5TaGFkZXJNYXRlcmlhbCh7CiAgICAgIHNpZGU6IFRIUkVFLkJhY2tTaWRlLCBkZXB0aFdyaXRlOiBmYWxzZSwgZGVwdGhUZXN0OiBmYWxzZSwgZm9nOiBmYWxzZSwKICAgICAgdW5pZm9ybXM6IHsKICAgICAgICB0b3BDb2xvcjogeyB2YWx1ZTogbmV3IFRIUkVFLkNvbG9yKDB4MWEzYTZiKSB9LAogICAgICAgIG1pZENvbG9yOiB7IHZhbHVlOiBuZXcgVEhSRUUuQ29sb3IoMHg2YmEzYzkpIH0sCiAgICAgICAgaG9yaXpvbjogeyB2YWx1ZTogbmV3IFRIUkVFLkNvbG9yKDB4ZjJjMTg0KSB9LAogICAgICAgIGJvdHRvbUNvbG9yOiB7IHZhbHVlOiBuZXcgVEhSRUUuQ29sb3IoMHgyYTJmMzgpIH0sCiAgICAgIH0sCiAgICAgIHZlcnRleFNoYWRlcjogYHZhcnlpbmcgdmVjMyB2RGlyOwogICAgICAgIHZvaWQgbWFpbigpeyB2RGlyID0gbm9ybWFsaXplKHBvc2l0aW9uKTsgZ2xfUG9zaXRpb24gPSBwcm9qZWN0aW9uTWF0cml4ICogbW9kZWxWaWV3TWF0cml4ICogdmVjNChwb3NpdGlvbiwxLjApOyB9YCwKICAgICAgZnJhZ21lbnRTaGFkZXI6IGB2YXJ5aW5nIHZlYzMgdkRpcjsKICAgICAgICB1bmlmb3JtIHZlYzMgdG9wQ29sb3IsIG1pZENvbG9yLCBob3Jpem9uLCBib3R0b21Db2xvcjsKICAgICAgICB2b2lkIG1haW4oKXsKICAgICAgICAgIGZsb2F0IGggPSB2RGlyLnk7CiAgICAgICAgICAvLyDmmpboibLlj6rljovlnKjlvojnqoTnmoTlnLDlubPnur/luKbvvJvkv6/op4bml7bnlLvpnaLkuIrmlrnkuZ/kuI3kvJrmlbTniYfmqZkKICAgICAgICAgIHZlYzMgYyA9IG1peChtaWRDb2xvciwgdG9wQ29sb3IsIHNtb290aHN0ZXAoMC4wLCAwLjYsIGgpKTsKICAgICAgICAgIGZsb2F0IGJhbmQgPSAxLjAgLSBzbW9vdGhzdGVwKDAuMCwgMC4xMiwgYWJzKGgpKTsKICAgICAgICAgIGMgPSBtaXgoYywgaG9yaXpvbiwgYmFuZCAqIDAuNzUpOwogICAgICAgICAgYyA9IG1peChib3R0b21Db2xvciwgYywgc21vb3Roc3RlcCgtMC4zNSwgLTAuMDIsIGgpKTsKICAgICAgICAgIGdsX0ZyYWdDb2xvciA9IHZlYzQoYywgMS4wKTsKICAgICAgICB9YCwKICAgIH0pCiAgKSk7CiAgc2t5Lm9uQmVmb3JlUmVuZGVyID0gKCkgPT4gc2t5LnBvc2l0aW9uLmNvcHkoY2FtZXJhLnBvc2l0aW9uKTsKICBza3kucmVuZGVyT3JkZXIgPSAtMTAwMDsKICBza3kuZnJ1c3R1bUN1bGxlZCA9IGZhbHNlOwogIHNjZW5lLmFkZChza3kpOwogIHNjZW5lLmZvZyA9IG5ldyBUSFJFRS5Gb2dFeHAyKDB4MWIyNzQwLCAwLjAwMTQpOwogIHJldHVybiBza3k7Cn0KCi8vIOKAlOKAlOKAlCAyLiDlub/lnLrlnLDpnaLvvIjnn7Pmnb/pk7roo4XvvIkg4oCU4oCU4oCUCmZ1bmN0aW9uIHBsYXphVGV4dHVyZSgpIHsKICBjb25zdCBjID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgnY2FudmFzJyk7CiAgYy53aWR0aCA9IGMuaGVpZ2h0ID0gNTEyOwogIGNvbnN0IHggPSBjLmdldENvbnRleHQoJzJkJyk7CiAgeC5maWxsU3R5bGUgPSAnIzRhNGY1Nic7IHguZmlsbFJlY3QoMCwgMCwgNTEyLCA1MTIpOwogIGZvciAobGV0IGkgPSAwOyBpIDwgNTEyOyBpICs9IDY0KSB7CiAgICBmb3IgKGxldCBqID0gMDsgaiA8IDUxMjsgaiArPSA2NCkgewogICAgICBjb25zdCBzaGlmdCA9IChqIC8gNjQpICUgMiA/IDMyIDogMDsKICAgICAgeC5maWxsU3R5bGUgPSAoKGkgLyA2NCArIGogLyA2NCkgJSAyID09PSAwKSA/ICcjNTg1ZTY2JyA6ICcjNTA1NjVlJzsKICAgICAgeC5maWxsUmVjdChpICsgc2hpZnQgKyAxLCBqICsgMSwgNjIsIDYyKTsKICAgICAgeC5maWxsU3R5bGUgPSAncmdiYSgyNTUsMjU1LDI1NSwuMDMpJzsgeC5maWxsUmVjdChpICsgc2hpZnQgKyAzLCBqICsgMywgNTgsIDQpOwogICAgfQogIH0KICBjb25zdCB0ID0gbmV3IFRIUkVFLkNhbnZhc1RleHR1cmUoYyk7CiAgdC5jb2xvclNwYWNlID0gVEhSRUUuU1JHQkNvbG9yU3BhY2U7CiAgdC53cmFwUyA9IHQud3JhcFQgPSBUSFJFRS5SZXBlYXRXcmFwcGluZzsKICB0LnJlcGVhdC5zZXQoMTgsIDE4KTsKICB0LmFuaXNvdHJvcHkgPSA4OwogIHJldHVybiB0Owp9CgpmdW5jdGlvbiBtYWtlR3JvdW5kKHNjZW5lLCBiYXNlWSkgewogIGNvbnN0IGdyb3VuZCA9IG1hcmsobmV3IFRIUkVFLk1lc2goCiAgICBuZXcgVEhSRUUuUGxhbmVHZW9tZXRyeSg1MDAsIDUwMCksCiAgICBuZXcgVEhSRUUuTWVzaFN0YW5kYXJkTWF0ZXJpYWwoeyBtYXA6IHBsYXphVGV4dHVyZSgpLCByb3VnaG5lc3M6IDAuOTUsIG1ldGFsbmVzczogMC4wMiB9KQogICkpOwogIGdyb3VuZC5yb3RhdGlvbi54ID0gLU1hdGguUEkgLyAyOwogIGdyb3VuZC5wb3NpdGlvbi55ID0gYmFzZVkgLSAwLjE1OwogIHNjZW5lLmFkZChncm91bmQpOwp9CgovLyDigJTigJTigJQgMy4g54Gv5YWJ77ya5pqW5Li75YWJICsg5Ya36KGl5YWJIOKAlOKAlOKAlApmdW5jdGlvbiBlbmhhbmNlTGlnaHRzKHNjZW5lKSB7CiAgY29uc3Qgd2FybSA9IG1hcmsobmV3IFRIUkVFLkRpcmVjdGlvbmFsTGlnaHQoMHhmZmQyYTAsIDAuOSkpOwogIHdhcm0ucG9zaXRpb24uc2V0KDQwLCA1MiwgNjApOyBzY2VuZS5hZGQod2FybSk7CiAgY29uc3QgZmlsbCA9IG1hcmsobmV3IFRIUkVFLkRpcmVjdGlvbmFsTGlnaHQoMHg5ZmM0ZmYsIDAuNCkpOwogIGZpbGwucG9zaXRpb24uc2V0KC00NiwgMzAsIC0yOCk7IHNjZW5lLmFkZChmaWxsKTsKICBzY2VuZS50cmF2ZXJzZSgobykgPT4gewogICAgaWYgKG8uaXNBbWJpZW50TGlnaHQpIG8uaW50ZW5zaXR5ID0gMC40OwogICAgaWYgKG8uaXNIZW1pc3BoZXJlTGlnaHQpIG8uaW50ZW5zaXR5ID0gMC42OwogIH0pOwp9CgovLyDigJTigJTigJQgNC4g6L+c5pmv5Z+O5biC5Ymq5b2xIOKAlOKAlOKAlApmdW5jdGlvbiBtYWtlU2t5bGluZShzY2VuZSwgYmFzZVkpIHsKICBsZXQgc2VlZCA9IDIwMjYxMjA2OwogIGNvbnN0IHJuZCA9ICgpID0+ICgoc2VlZCA9IChzZWVkICogMTY2NDUyNSArIDEwMTM5MDQyMjMpID4+PiAwKSAvIDQyOTQ5NjcyOTYpOwogIGNvbnN0IGdyb3VwID0gbWFyayhuZXcgVEhSRUUuR3JvdXAoKSk7CiAgLy8g6L+c5pmv55SoIEJhc2ljIOadkOi0qO+8muS4jeWPl+aaluS4u+WFieW9seWTje+8jOmBv+WFjeiiq+eFp+aIkOapmeiJsuWkp+adv++8m+S/neaMgeaal+iTneeBsOmAgOWIsOiDjOaZrwogIGNvbnN0IG1hdCA9IG5ldyBUSFJFRS5NZXNoQmFzaWNNYXRlcmlhbCh7IGNvbG9yOiAweDI3MzI0MywgZm9nOiB0cnVlIH0pOwogIGNvbnN0IGxpdE1hdCA9IG5ldyBUSFJFRS5NZXNoQmFzaWNNYXRlcmlhbCh7IGNvbG9yOiAweDM0NDI1NywgZm9nOiB0cnVlIH0pOwogIGZvciAobGV0IGkgPSAwOyBpIDwgMTY7IGkrKykgewogICAgY29uc3QgYW5nID0gKGkgLyAxNikgKiBNYXRoLlBJICogMiArIHJuZCgpICogMC4zOwogICAgY29uc3QgciA9IDE4MCArIHJuZCgpICogMTIwOyAgICAgICAgICAvLyDmjqjov5zvvIzpgIDmiJDlpKnpmYXnur/liarlvbEKICAgIGNvbnN0IHcgPSAxMiArIHJuZCgpICogMjAsIGQgPSAxMiArIHJuZCgpICogMjAsIGggPSAxMCArIHJuZCgpICogMjg7IC8vIOWOi+efrgogICAgY29uc3QgYiA9IG5ldyBUSFJFRS5NZXNoKG5ldyBUSFJFRS5Cb3hHZW9tZXRyeSh3LCBoLCBkKSwgaSAlIDMgPT09IDAgPyBsaXRNYXQgOiBtYXQpOwogICAgYi5wb3NpdGlvbi5zZXQoTWF0aC5jb3MoYW5nKSAqIHIsIGJhc2VZICsgaCAvIDIgLSA0LCBNYXRoLnNpbihhbmcpICogcik7CiAgICBncm91cC5hZGQoYik7CiAgfQogIHNjZW5lLmFkZChncm91cCk7Cn0KCi8vIOKAlOKAlOKAlCA1LiDmnZDotKjmlLnoibLvvJrngbDmqKEg4oaSIOaaluiJsuWVhuWcuiDigJTigJTigJQKLy8g5YWx5Lqr5p2Q6LSo77yM6YGN5Y6G5LiA5qyh5pS55Yiw5Y2z5Y+v44CC5oyJ5b2T5YmN6aKc6Imy57K+56Gu5Yy56YWN77yM6YG/5YWN6K+v5Lyk44CCCmZ1bmN0aW9uIGVuaGFuY2VNYXRlcmlhbHMobW9kZWwpIHsKICBjb25zdCBzZWVuID0gbmV3IFNldCgpOwogIGxldCBjaGFuZ2VkID0gMDsKICBtb2RlbC5ncm91cC50cmF2ZXJzZSgobykgPT4gewogICAgaWYgKCFvLmlzTWVzaCB8fCAhby5tYXRlcmlhbCkgcmV0dXJuOwogICAgY29uc3QgbWF0cyA9IEFycmF5LmlzQXJyYXkoby5tYXRlcmlhbCkgPyBvLm1hdGVyaWFsIDogW28ubWF0ZXJpYWxdOwogICAgZm9yIChjb25zdCBtIG9mIG1hdHMpIHsKICAgICAgaWYgKCFtLmNvbG9yIHx8IHNlZW4uaGFzKG0udXVpZCkpIGNvbnRpbnVlOwogICAgICBzZWVuLmFkZChtLnV1aWQpOwogICAgICBjb25zdCBoZXggPSBtLmNvbG9yLmdldEhleCgpOwogICAgICBsZXQgbmV4dCA9IG51bGw7CiAgICAgIGlmIChoZXggPT09IDB4OWM5M2M0KSBuZXh0ID0gMHhiMDhhNmE7ICAgICAgIC8vIHNob3BBIOa3oee0qyDihpIg5pqW5pyo5qOVCiAgICAgIGVsc2UgaWYgKGhleCA9PT0gMHg4Yjk0YTYpIG5leHQgPSAweGE4OTk4NDsgIC8vIHNob3BCIOiTneeBsCDihpIg5pqW54GwCiAgICAgIGVsc2UgaWYgKGhleCA9PT0gMHhjOGNjZDQpIG5leHQgPSAweGUyZGRkMjsgIC8vIHNsYWIg5Ya354GwIOKGkiDmmpbnn7MKICAgICAgZWxzZSBpZiAoaGV4ID09PSAweGI0YjljMykgbmV4dCA9IDB4ZDBjOWJhOyAgLy8gY29ycmlkb3Ig4oaSIOa1heexswogICAgICBlbHNlIGlmIChoZXggPT09IDB4NmY3NjgzKSBuZXh0ID0gMHg4YTgyNzQ7ICAvLyBsZWRnZSDihpIg5pqW54GwCiAgICAgIGVsc2UgaWYgKGhleCA9PT0gMHhkOWQ1Y2MpIG5leHQgPSAweGNmYzhiYTsgIC8vIOWkluWimeexs+eZvSDihpIg5pqW54Gw55+zCiAgICAgIGVsc2UgaWYgKGhleCA9PT0gMHhjN2MyYjgpIG5leHQgPSAweGJkYjVhNjsgIC8vIOWxi+mhtiDihpIg5pqW54GwCiAgICAgIGVsc2UgaWYgKGhleCA9PT0gMHg2Njg3OWUpIG5leHQgPSAweDVkN2Y5NjsgIC8vIOW5leWimeeOu+eSgyDihpIg5rex6JOd54GwCiAgICAgIGlmIChuZXh0ICE9PSBudWxsKSB7IG0uY29sb3Iuc2V0SGV4KG5leHQpOyBjaGFuZ2VkKys7IH0KICAgIH0KICB9KTsKICByZXR1cm4gY2hhbmdlZDsKfQoKLy8g4oCU4oCU4oCUIDYuIOalvOWxgueBr+W4pu+8muayv+avj+WxgualvOadv+i9ruW7k+aPj+i+ue+8iOaPkOWNh+e6teWQkeWxguasoe+8iSDigJTigJTigJQKZnVuY3Rpb24gbWFrZUxpZ2h0QmFuZHMobW9kZWwpIHsKICBjb25zdCBncm91cCA9IG1hcmsobmV3IFRIUkVFLkdyb3VwKCkpOwogIGNvbnN0IGxpbmVNYXQgPSBuZXcgVEhSRUUuTGluZUJhc2ljTWF0ZXJpYWwoeyBjb2xvcjogMHhmZmQwOGEsIHRyYW5zcGFyZW50OiB0cnVlLCBvcGFjaXR5OiAwLjU1LCBmb2c6IGZhbHNlIH0pOwogIGZvciAoY29uc3QgZmxvb3Igb2YgbW9kZWwuZmxvb3JzKSB7CiAgICBjb25zdCB5ID0gZmxvb3IuYmFzZVkgPz8gZmxvb3IueSA/PyBudWxsOwogICAgaWYgKHR5cGVvZiB5ICE9PSAnbnVtYmVyJyB8fCAhZmxvb3IuaHVsbCkgY29udGludWU7CiAgICBjb25zdCBwdHMgPSBmbG9vci5odWxsLm1hcCgoW3gsIHpdKSA9PiBuZXcgVEhSRUUuVmVjdG9yMyh4LCB5ICsgMC4wNiwgeikpOwogICAgaWYgKHB0cy5sZW5ndGggPCAyKSBjb250aW51ZTsKICAgIHB0cy5wdXNoKHB0c1swXS5jbG9uZSgpKTsKICAgIGdyb3VwLmFkZChuZXcgVEhSRUUuTGluZShuZXcgVEhSRUUuQnVmZmVyR2VvbWV0cnkoKS5zZXRGcm9tUG9pbnRzKHB0cyksIGxpbmVNYXQpKTsKICB9CiAgaWYgKGdyb3VwLmNoaWxkcmVuLmxlbmd0aCkgbW9kZWwuZ3JvdXAuYWRkKGdyb3VwKTsKICByZXR1cm4gZ3JvdXAuY2hpbGRyZW4ubGVuZ3RoOwp9CgpleHBvcnQgZnVuY3Rpb24gYXBwbHlWaXN1YWxVcGdyYWRlKHZpZXcpIHsKICBjb25zdCB7IHNjZW5lLCBjYW1lcmEsIG1vZGVsIH0gPSB2aWV3OwogIG1ha2VTa3koc2NlbmUsIGNhbWVyYSk7CiAgY29uc3QgYmFzZVkgPSAwOyAvLyDmlrDpobUgMUYg5Zyw6Z2i5ZyoIHk9MO+8iGZsb29yQmFzZVkoMCnvvIkKICBtYWtlR3JvdW5kKHNjZW5lLCBiYXNlWSk7CiAgZW5oYW5jZUxpZ2h0cyhzY2VuZSk7CiAgLy8g6L+c5pmv5Ymq5b2x5Zyo5L+v6KeG5py65L2N5LiL5Y+q5Lya5Y+Y5oiQ5a2k56uL55qE5p2/5a2Q77yM5YWz6Zet77yI5L+d55WZ5Ye95pWw5aSH5p+l77yM5LiN6LCD55So77yJCiAgLy8gbWFrZVNreWxpbmUoc2NlbmUsIGJhc2VZKTsKICBjb25zdCBtYXRzQ2hhbmdlZCA9IGVuaGFuY2VNYXRlcmlhbHMobW9kZWwpOwogIGNvbnN0IGJhbmRzID0gbWFrZUxpZ2h0QmFuZHMobW9kZWwpOwogIHNjZW5lLnVzZXJEYXRhLnZpc3VhbFVwZ3JhZGUgPSB0cnVlOwogIHJldHVybiB7IGFwcGxpZWQ6IHRydWUsIG1hdHNDaGFuZ2VkLCBiYW5kcyB9Owp9Cg==
+import * as THREE from 'three';
+
+// 视觉升级模块（本地试验，2026-12-06）。
+// 目标：让新建模（planApp.js + planScene.js 驱动）从「灰模观感」升级为有氛围的商场预览。
+// 只改材质 / 灯光 / 加氛围物件；不改几何布局、不改 plan.json 数据、不动导览导航逻辑。
+// 通过 ?vis=high 开启，默认不加载 → A13 取证与既有验收读数保持不变。
+//
+// 真实性边界：新增元素都是氛围增强（天空/地面/灯带/绿植/幕墙质感），
+// 不新增塔楼、不宣称精确复刻，只提升「像不像商场」的观感。
+
+const mark = (o) => { o.userData = { ...o.userData, visualUpgrade: true }; return o; };
+
+// ——— 1. 渐变天空 ———
+function makeSky(scene, camera) {
+  const sky = mark(new THREE.Mesh(
+    new THREE.SphereGeometry(700, 32, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x1a3a6b) },
+        midColor: { value: new THREE.Color(0x6ba3c9) },
+        horizon: { value: new THREE.Color(0xf2c184) },
+        bottomColor: { value: new THREE.Color(0x2a2f38) },
+      },
+      vertexShader: `varying vec3 vDir;
+        void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `varying vec3 vDir;
+        uniform vec3 topColor, midColor, horizon, bottomColor;
+        void main(){
+          float h = vDir.y;
+          // 暖色只压在很窄的地平线带；俯视时画面上方也不会整片橙
+          vec3 c = mix(midColor, topColor, smoothstep(0.0, 0.6, h));
+          float band = 1.0 - smoothstep(0.0, 0.12, abs(h));
+          c = mix(c, horizon, band * 0.75);
+          c = mix(bottomColor, c, smoothstep(-0.35, -0.02, h));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    })
+  ));
+  sky.onBeforeRender = () => sky.position.copy(camera.position);
+  sky.renderOrder = -1000;
+  sky.frustumCulled = false;
+  scene.add(sky);
+  scene.fog = new THREE.FogExp2(0x1b2740, 0.0014);
+  return sky;
+}
+
+// ——— 2. 广场地面（石板铺装） ———
+function plazaTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#4a4f56'; x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 512; i += 64) {
+    for (let j = 0; j < 512; j += 64) {
+      const shift = (j / 64) % 2 ? 32 : 0;
+      x.fillStyle = ((i / 64 + j / 64) % 2 === 0) ? '#585e66' : '#50565e';
+      x.fillRect(i + shift + 1, j + 1, 62, 62);
+      x.fillStyle = 'rgba(255,255,255,.03)'; x.fillRect(i + shift + 3, j + 3, 58, 4);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(18, 18);
+  t.anisotropy = 8;
+  return t;
+}
+
+function makeGround(scene, baseY) {
+  const ground = mark(new THREE.Mesh(
+    new THREE.PlaneGeometry(500, 500),
+    new THREE.MeshStandardMaterial({ map: plazaTexture(), roughness: 0.95, metalness: 0.02 })
+  ));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = baseY - 0.15;
+  scene.add(ground);
+}
+
+// ——— 3. 灯光：暖主光 + 冷补光 ———
+function enhanceLights(scene) {
+  const warm = mark(new THREE.DirectionalLight(0xffd2a0, 0.9));
+  warm.position.set(40, 52, 60); scene.add(warm);
+  const fill = mark(new THREE.DirectionalLight(0x9fc4ff, 0.4));
+  fill.position.set(-46, 30, -28); scene.add(fill);
+  scene.traverse((o) => {
+    if (o.isAmbientLight) o.intensity = 0.4;
+    if (o.isHemisphereLight) o.intensity = 0.6;
+  });
+}
+
+// ——— 4. 远景城市剪影 ———
+function makeSkyline(scene, baseY) {
+  let seed = 20261206;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const group = mark(new THREE.Group());
+  // 远景用 Basic 材质：不受暖主光影响，避免被照成橙色大板；保持暗蓝灰退到背景
+  const mat = new THREE.MeshBasicMaterial({ color: 0x273243, fog: true });
+  const litMat = new THREE.MeshBasicMaterial({ color: 0x344257, fog: true });
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2 + rnd() * 0.3;
+    const r = 180 + rnd() * 120;          // 推远，退成天际线剪影
+    const w = 12 + rnd() * 20, d = 12 + rnd() * 20, h = 10 + rnd() * 28; // 压矮
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), i % 3 === 0 ? litMat : mat);
+    b.position.set(Math.cos(ang) * r, baseY + h / 2 - 4, Math.sin(ang) * r);
+    group.add(b);
+  }
+  scene.add(group);
+}
+
+// ——— 5. 材质改色：灰模 → 暖色商场 ———
+// 共享材质，遍历一次改到即可。按当前颜色精确匹配，避免误伤。
+function enhanceMaterials(model) {
+  const seen = new Set();
+  let changed = 0;
+  model.group.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m.color || seen.has(m.uuid)) continue;
+      seen.add(m.uuid);
+      const hex = m.color.getHex();
+      let next = null;
+      if (hex === 0x9c93c4) next = 0xb08a6a;       // shopA 淡紫 → 暖木棕
+      else if (hex === 0x8b94a6) next = 0xa89984;  // shopB 蓝灰 → 暖灰
+      else if (hex === 0xc8ccd4) next = 0xe2ddd2;  // slab 冷灰 → 暖石
+      else if (hex === 0xb4b9c3) next = 0xd0c9ba;  // corridor → 浅米
+      else if (hex === 0x6f7683) next = 0x8a8274;  // ledge → 暖灰
+      else if (hex === 0xd9d5cc) next = 0xcfc8ba;  // 外墙米白 → 暖灰石
+      else if (hex === 0xc7c2b8) next = 0xbdb5a6;  // 屋顶 → 暖灰
+      else if (hex === 0x66879e) next = 0x5d7f96;  // 幕墙玻璃 → 深蓝灰
+      if (next !== null) { m.color.setHex(next); changed++; }
+    }
+  });
+  return changed;
+}
+
+// ——— 6. 楼层灯带：沿每层楼板轮廓描边（提升纵向层次） ———
+function makeLightBands(model) {
+  const group = mark(new THREE.Group());
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0.55, fog: false });
+  for (const floor of model.floors) {
+    const y = floor.baseY ?? floor.y ?? null;
+    if (typeof y !== 'number' || !floor.hull) continue;
+    const pts = floor.hull.map(([x, z]) => new THREE.Vector3(x, y + 0.06, z));
+    if (pts.length < 2) continue;
+    pts.push(pts[0].clone());
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+  }
+  if (group.children.length) model.group.add(group);
+  return group.children.length;
+}
+
+export function applyVisualUpgrade(view) {
+  const { scene, camera, model } = view;
+  makeSky(scene, camera);
+  const baseY = 0; // 新页 1F 地面在 y=0（floorBaseY(0)）
+  makeGround(scene, baseY);
+  enhanceLights(scene);
+  // 远景剪影在俯视机位下只会变成孤立的板子，关闭（保留函数备查，不调用）
+  // makeSkyline(scene, baseY);
+  const matsChanged = enhanceMaterials(model);
+  const bands = makeLightBands(model);
+  scene.userData.visualUpgrade = true;
+  return { applied: true, matsChanged, bands };
+}
